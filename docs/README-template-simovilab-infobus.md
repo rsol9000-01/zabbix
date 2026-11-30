@@ -87,7 +87,7 @@ Override a macro on the host to keep the change after the next import: *Data col
 
 ## Dashboard
 
-- **Operación infobus → Operación** (10 widgets): *T_LATENCY_WARN actual (escrito por MACDT)*, *Hora local*, *Estado del bucle MACDT*, *L_api p95 (última hora)*, *Too Many Requests (429)*, *API INFOBUS*, *T_warn = clamp((b + m·N(t) + δ)·(1 + β·ρ)·F_crit,  {T_FLOOR, T_RNF})*, *N(t). llegadas programas en 5 horas*, *Latencia de la API vs umbral de MACDT*, *Desglose de latencia*
+- **Operación infobus → Operación** (10 widgets): *T_LATENCY_WARN actual (escrito por MACDT)*, *Hora local*, *Estado del bucle MACDT*, *L_api p95 (última hora)*, *Too Many Requests (429)*, *API INFOBUS*, *T_warn = clamp(T_base(t) + F_crit·(δ + β·ρ·T_base(t)),  {T_FLOOR, T_RNF})*, *N(t). llegadas programas en 5 horas*, *Latencia de la API vs umbral de MACDT*, *Desglose de latencia*
 
 ## Items
 

@@ -6,8 +6,10 @@ This is the executor in the MAPE-K loop. Each cycle:
 
   Monitor   reads rho, V_gps, and the operating-window gate from databus items
   Analyze   decides whether to apply the adjustment for degraded GPS coverage
-  Plan      calculates T_warn = clamp(T_base(t) * (1 + beta*rho) * F, T_floor, T_RNF)
-            with T_base(t) = b + m*N(t) + delta
+  Plan      calculates T_warn = clamp(T_base(t) + F * (delta + beta*rho*T_base(t)), T_floor, T_RNF)
+            with T_base(t) = b + m*N(t): the normal p95 for that load of arrivals.
+            The margin above normal is delta (fixed) plus beta*rho*T_base(t)
+            (active buses); F shrinks only that margin.
   Execute   writes {$T_LATENCY_WARN} as a HOST macro on the infobus host
   Knowledge records the cycle in history.jsonl for OE5 reproduction
 
@@ -15,7 +17,7 @@ Why T_base is adjustable (early lab result, 2026-11-10):
   next-trips latency grows linearly with the scheduled stop times in the 5 h
   window of the queried stop (R2 = 0.9986). T_base is therefore no longer a
   constant but the schedule line:
-      T_base(t) = b + m*N(t) + delta
+      T_base(t) = b + m*N(t)
   N(t) = infobus.api.llegadas_p95_1h: arrivals over the same window and with the
   same percentile as the latency the threshold is compared with.
   m = weight of each arrival, b = fixed cost, delta = margin (percentile
@@ -60,6 +62,14 @@ Why the macro is written at the HOST level instead of the template:
 Why this script reads p.calculated instead of calculating rho:
   this calculated item already applies {$MACDT.RHO_CAP}. Recalculating it here
   would duplicate the definition and risk inconsistent results.
+
+Why the GPS factor F multiplies only the margin, not the whole threshold:
+  F tightens the threshold when the transport data is already degraded. Applied
+  to the whole threshold ((T_base + delta) * (1 + beta*rho) * F), F = 0.7 puts
+  it below the normal p95 once T_base is calibrated (lab, 2026-11-29: 253 ms
+  against a normal p95 of 327 ms), and the warning would sound during the whole
+  GPS outage with a healthy API. Applied to the margin, the threshold gets
+  closer to normal but never below T_base(t).
 
 Why the GPS factor applies only while the operating-window gate is open:
   outside the operating window or when V_gps is stale (older than MACDT_MAX_AGE
@@ -343,8 +353,10 @@ def factor_gps(v_gps, gps_crit, gps_warn, f_crit, st, persistencia=3):
 # ---------------------------------------------------------------------------
 # Calculate the warning threshold and clamp it to the allowed range
 # ---------------------------------------------------------------------------
-def calcular_umbral(t_base, beta, rho, factor, t_floor, t_rnf):
-    crudo = t_base * (1.0 + beta * rho) * factor
+def calcular_umbral(t_base, delta, beta, rho, factor, t_floor, t_rnf):
+    """F (factor) shrinks only the margin above normal, never the normal latency."""
+    margen = delta + beta * rho * t_base
+    crudo = t_base + factor * margen
     return round(max(t_floor, min(crudo, t_rnf)), 1), round(crudo, 1)
 
 # ---------------------------------------------------------------------------
@@ -353,12 +365,13 @@ def calcular_umbral(t_base, beta, rho, factor, t_floor, t_rnf):
 def texto_ecuacion(b, m_, delta, n_t, t_base, beta, rho, factor, t_floor, t_rnf, crudo, t_warn):
     """Sin N(t) fresco, T_base es la semilla y se muestra como un solo número."""
     if n_t is None:
-        base = f"{t_base:g}"
+        normal, margen = f"{t_base:g}", f"{beta:g}·{rho:.2f}·{t_base:g}"
         nota = " (sin N(t): T_base = semilla)"
     else:
-        base = f"({b:g} + {m_:g}·{n_t:g} + {delta:g})"
+        normal = f"({b:g} + {m_:g}·{n_t:g})"
+        margen = f"{delta:g} + {beta:g}·{rho:.2f}·{t_base:g}"
         nota = ""
-    eq = (f"T_warn = clamp({base}·(1 + {beta:g}·{rho:.2f})·{factor:g}, {t_floor:g}, {t_rnf:g})"
+    eq = (f"T_warn = clamp({normal} + {factor:g}·({margen}), {t_floor:g}, {t_rnf:g})"
           f" = {t_warn:g} ms")
     if crudo != t_warn:
         eq += f" (sin limitar: {crudo:g})"
@@ -420,8 +433,8 @@ def registrar(reg):
 # ---------------------------------------------------------------------------
 # Calculate T_base(t) from the calibrated line
 # ---------------------------------------------------------------------------
-def t_base_t(b, m, delta, n):
-    return b + m * n + delta
+def t_base_t(b, m, n):
+    return b + m * n
 
 
 # ---------------------------------------------------------------------------
@@ -560,7 +573,7 @@ def calibrar(z, dry_run=False, force=False):
     beta = None
     if c is not None and c > 0:
         v_max = leer_items(z, HOST_DATABUS, ["macdt.v_trips_max"])["macdt.v_trips_max"]["v"]
-        con_bus = [t_base_t(b, m, delta, f[0]) for f in usadas if f[1] and f[1] > 0]
+        con_bus = [t_base_t(b, m, f[0]) for f in usadas if f[1] and f[1] > 0]
         if v_max and con_bus:
             beta = c * v_max / (sum(con_bus) / len(con_bus))
             reg.update({"v_max": v_max, "t_base_media_con_buses": round(sum(con_bus) / len(con_bus), 1)})
@@ -584,8 +597,8 @@ def calibrar(z, dry_run=False, force=False):
     deriva = []
     if all(k in previas for k in ("{$MACDT.M}", "{$MACDT.B}", "{$MACDT.DELTA}")) and previas["{$MACDT.M}"] > 0:
         for n in (n_bajo, n_alto):
-            viejo = t_base_t(previas["{$MACDT.B}"], previas["{$MACDT.M}"], previas["{$MACDT.DELTA}"], n)
-            nuevo = t_base_t(b, m, delta, n)
+            viejo = t_base_t(previas["{$MACDT.B}"], previas["{$MACDT.M}"], n) + previas["{$MACDT.DELTA}"]
+            nuevo = t_base_t(b, m, n) + delta
             if viejo > 0:
                 deriva.append(abs(nuevo - viejo) / viejo)
         if beta is not None and previas.get("{$MACDT.BETA}", 0) > 0:
@@ -684,7 +697,7 @@ def ciclo(z, dry_run=False):
                                   m["{$MACDT.V_GPS.WARN}"], m["{$MACDT.F_CRIT}"], st)
 
     # -----------------------------------------------------------------------
-    # T_base(t) = b + m*N(t) + delta. Use the T_BASE seed when N is stale.
+    # T_base(t) = b + m*N(t). Use the T_BASE seed when N is stale.
     # -----------------------------------------------------------------------
     try:
         n_i = leer_items(z, HOST_INFOBUS, [ITEM_N])[ITEM_N]
@@ -696,9 +709,10 @@ def ciclo(z, dry_run=False):
         log(f"  warning: {ITEM_N} missing or {n_edad} s old; using T_BASE = {t_base}")
     else:
         n_t = n_i["v"]
-        t_base = t_base_t(m["{$MACDT.B}"], m["{$MACDT.M}"], m["{$MACDT.DELTA}"], n_t)
+        t_base = t_base_t(m["{$MACDT.B}"], m["{$MACDT.M}"], n_t)
 
-    t_warn, crudo = calcular_umbral(t_base, m["{$MACDT.BETA}"], rho,
+    delta_t = m["{$MACDT.DELTA}"] if n_t is not None else 0.0   # the seed has no separate margin
+    t_warn, crudo = calcular_umbral(t_base, delta_t, m["{$MACDT.BETA}"], rho,
                                     factor, m["{$MACDT.T_FLOOR}"], m["{$MACDT.T_RNF}"])
 
     reg.update({

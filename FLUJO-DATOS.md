@@ -40,7 +40,8 @@ Cinco sondas maestras, con una ejecución por intervalo cada una, alimentan por 
 <img width="100%" alt="Nivel 2C: cadena de ítems hasta la macro del umbral" src="./diagramas/flujo-n2c-macdt.svg" />
 
 ```text
-T_warn = clamp( (b + m·N(t) + δ) × (1 + β·ρ) × F_crit , 91 , 200 )   [ms]
+T_warn = clamp( T_base(t) + F_crit × (δ + β·ρ·T_base(t)) , 91 , 350 )   [ms]
+T_base(t) = b + m·N(t)   (p95 normal para esa carga de llegadas)
 F_crit = 0,7 si V_gps < 70 % durante 3 ciclos y gate = 1; si no, 1
 ```
 

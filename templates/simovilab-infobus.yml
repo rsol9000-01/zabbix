@@ -552,7 +552,7 @@ zabbix_export:
           key: macdt.t_warn.eq
           history: 7d
           value_type: TEXT
-          description: 'T_warn = clamp((b + m·N + δ)·(1 + β·ρ)·F_crit, T_floor, T_RNF) con los valores del ciclo. La envía el bucle MACDT junto con macdt.t_warn; es solo para mostrar en el dashboard. En ciclo degradado no se envía. El preprocesamiento la envuelve en HTML a 16 px (4 más que la letra normal del widget).'
+          description: 'T_warn = clamp(T_base + F_crit·(δ + β·ρ·T_base), T_floor, T_RNF), con T_base = b + m·N, con los valores del ciclo. La envía el bucle MACDT junto con macdt.t_warn; es solo para mostrar en el dashboard. En ciclo degradado no se envía. El preprocesamiento la envuelve en HTML a 16 px (4 más que la letra normal del widget).'
           preprocessing:
             - type: JAVASCRIPT
               parameters:
@@ -664,7 +664,7 @@ zabbix_export:
                       name: value_size
                       value: '35'
                 - type: itemhistory
-                  name: 'T_warn = clamp((b + m·N(t) + δ)·(1 + β·ρ)·F_crit,  {T_FLOOR, T_RNF})'
+                  name: 'T_warn = clamp(T_base(t) + F_crit·(δ + β·ρ·T_base(t)),  {T_FLOOR, T_RNF})'
                   'y': '7'
                   width: '24'
                   height: '3'

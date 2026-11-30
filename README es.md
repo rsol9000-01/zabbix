@@ -76,7 +76,7 @@ flowchart LR
   S["Sonda<br/>(UserParameter)"] -- "un JSON" --> M["Ítem maestro"]
   M -- "JSONPath" --> D["Ítems dependientes"]
   D --> C["Ítems calculados<br/>ρ · L_api p95 · N(t)"]
-  C --> L["macdt-loop<br/>T_warn = clamp((b + m·N + δ)·(1 + β·ρ)·F_crit)"]
+  C --> L["macdt-loop<br/>T_warn = clamp(T_base + F_crit·(δ + β·ρ·T_base))<br/>T_base = b + m·N"]
   L -- "macro de host T_LATENCY_WARN" --> T["Alertas"]
   D --> T
 ```
@@ -275,7 +275,7 @@ Si la interfaz no abre:
 `macdt-loop` corre `scripts/user_scripts/macdt_loop.py` en un bucle continuo, sin argumentos y sin cron. Cada `MACDT_INTERVAL` segundos:
 
 1. Lee de Databus-host ρ, la cobertura GPS y la ventana de operación, y de Infobus-host N(t), todo por la API de Zabbix.
-2. Calcula `T_warn = clamp((b + m·N(t) + δ) × (1 + β·ρ) × F_crit, T_floor, T_RNF)`.
+2. Calcula `T_warn = clamp(T_base(t) + F_crit × (δ + β·ρ·T_base(t)), T_floor, T_RNF)`, con `T_base(t) = b + m·N(t)`, el p95 normal para esa carga de llegadas. El margen sobre lo normal es δ (fijo) más `β·ρ·T_base(t)` (buses en ruta). F_crit solo reduce ese margen, así que una caída del GPS nunca deja el umbral por debajo de la latencia normal.
 3. Escribe el resultado en la macro de host `{$T_LATENCY_WARN}` de Infobus-host.
 4. Envía su estado por trapper (`macdt.status`, `macdt.t_warn` y `macdt.t_base`).
 

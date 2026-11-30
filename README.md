@@ -76,7 +76,7 @@ flowchart LR
   S["Probe<br/>(UserParameter)"] -- "one JSON" --> M["Master item"]
   M -- "JSONPath" --> D["Dependent items"]
   D --> C["Calculated items<br/>ρ · L_api p95 · N(t)"]
-  C --> L["macdt-loop<br/>T_warn = clamp((b + m·N + δ)·(1 + β·ρ)·F_crit)"]
+  C --> L["macdt-loop<br/>T_warn = clamp(T_base + F_crit·(δ + β·ρ·T_base))<br/>T_base = b + m·N"]
   L -- "host macro T_LATENCY_WARN" --> T["Alerts"]
   D --> T
 ```
@@ -275,7 +275,7 @@ If the frontend does not open:
 `macdt-loop` runs `scripts/user_scripts/macdt_loop.py` as a continuous loop, with no arguments and no cron. Every `MACDT_INTERVAL` seconds:
 
 1. Reads ρ, GPS coverage and the operating window from Databus-host, and N(t) from Infobus-host, all through the Zabbix API.
-2. Computes `T_warn = clamp((b + m·N(t) + δ) × (1 + β·ρ) × F_crit, T_floor, T_RNF)`.
+2. Computes `T_warn = clamp(T_base(t) + F_crit × (δ + β·ρ·T_base(t)), T_floor, T_RNF)`, with `T_base(t) = b + m·N(t)`, the normal p95 for that load of arrivals. The margin above normal is δ (fixed) plus `β·ρ·T_base(t)` (active buses). F_crit only shrinks that margin, so a GPS outage never puts the threshold below normal latency.
 3. Writes the result to the `{$T_LATENCY_WARN}` host macro on Infobus-host.
 4. Sends its status through trappers (`macdt.status`, `macdt.t_warn` and `macdt.t_base`).
 

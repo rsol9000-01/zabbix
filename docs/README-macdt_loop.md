@@ -10,7 +10,7 @@ Executor of the MACDT loop (F5). Every minute it reads the transit load from dat
 | --- | --- |
 | **Monitor** | Reads ρ, V_gps and the service window gate from databus, and N(t) from infobus |
 | **Analyze** | Decides whether to tighten the threshold because of degraded GPS coverage |
-| **Plan** | Computes `T_warn = clamp(T_base(t) × (1 + β·ρ) × F, T_floor, T_RNF)`, with `T_base(t) = b + m·N(t) + δ` |
+| **Plan** | Computes `T_warn = clamp(T_base(t) + F × (δ + β·ρ·T_base(t)), T_floor, T_RNF)`, with `T_base(t) = b + m·N(t)`, the normal p95 for that load of arrivals. F only shrinks the margin `δ + β·ρ·T_base(t)` |
 | **Execute** | Writes `{$T_LATENCY_WARN}` as a host macro on Infobus-host |
 | **Knowledge** | Records each cycle in `history.jsonl` |
 
