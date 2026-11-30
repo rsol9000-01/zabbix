@@ -148,7 +148,7 @@ docker run --rm --network infobus_internal -v "$PWD/scripts/user_scripts":/s:ro 
 | `tabla_html` | `infobus.api.tabla_html` | HTML tables *INFOBUS API* and *LATENCIES* for the *Item history* widget |
 | `error` | — | Error text, if the probe failed |
 
-The real L_api p95 is not computed by the probe: Zabbix computes it over the stored series with `percentile(/HOST/infobus.api.lat_p50,1h,95)` (item `infobus.api.lat_p95_1h`).
+The real L_api p95 is not computed by the probe: Zabbix computes it over the stored series with `percentile(/HOST/infobus.api.lat_p50,1h,95)` (item `api_latency_p95_ms`).
 
 ### Stop selection
 

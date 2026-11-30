@@ -19,7 +19,7 @@ Measures the same infobus API from outside: the agent of srv-gestion calls the p
 | --- | --- | --- |
 | `infobus_probe.py` with `--base https://<public domain>` (`infobus.api.ext`) | Master of all `infobus.api.ext.*` items | `agent2/zabbix_agent2.conf`, [README](README-infobus_probe.md) |
 | `timeout: 30s` on the master item | With TLS, 10 requests and the hourly GTFS check a cycle takes more than the default 3 s. Changing a timeout of an active item needs an agent restart | Template |
-| `simovilab-infobus` on the infobus host | `Internal: L_api real p95` reads `infobus.api.lat_p95_1h` with `last_foreach` from any host, whatever its name | Role templates in `.env` |
+| `simovilab-infobus` on the infobus host | `Internal: L_api real p95` reads `api_latency_p95_ms` with `last_foreach` from any host, whatever its name | Role templates in `.env` |
 | API published behind Traefik | Without Traefik there is nothing external to measure | `simovilab/traefik` |
 
 ## Alert tree

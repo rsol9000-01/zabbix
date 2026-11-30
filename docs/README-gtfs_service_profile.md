@@ -1,4 +1,4 @@
-# `gtfs_window.py` · operating window from the static GTFS
+# `gtfs_service_profile.py` · operating window from the static GTFS
 
 ![Static Badge](https://img.shields.io/badge/language-Python_3-white?logo=python)
 ![Static Badge](https://img.shields.io/badge/runs_in-Zabbix_Agent_2-white?logo=zabbix)
@@ -15,7 +15,7 @@ The same script feeds two master items:
 
 | Item | Value |
 | --- | --- |
-| **Location** | `scripts/user_scripts/gtfs_window.py` |
+| **Location** | `scripts/user_scripts/gtfs_service_profile.py` |
 | **Runs on** | `zabbix-agent2` on the databus server (srv-databus) |
 | **Run by** | Zabbix Agent 2, `UserParameter=macdt.window` and `UserParameter=databus.static` |
 | **Item keys** | `macdt.window`, `databus.static` (template `simovilab-databus`) |
@@ -28,7 +28,7 @@ flowchart LR
   S2["databus GTFS<br/>orchestrator:8000/feed/schedule/feed.zip"] -- "--url --now" --> W2["databus.static"]
   W1 --> D1["gate · S(t) · V_trips_max<br/>schedule · gaps · calendar days left"]
   W2 --> D2["HTTP code · age · read OK"]
-  D1 --> R["ρ = V_trips ÷ V_trips_max<br/>(item p.calculated)"]
+  D1 --> R["ρ = V_trips ÷ V_trips_max<br/>(item load_ratio)"]
 ```
 
 ## Usage
@@ -37,16 +37,16 @@ flowchart LR
 
 ```bash
 # As the agent runs it: current minute, one JSON line
-./gtfs_window.py --url https://feeds.simovi.org/bucr/schedule/gtfs.zip --now
+./gtfs_service_profile.py --url https://feeds.simovi.org/bucr/schedule/gtfs.zip --now
 
 # Full analysis of a local GTFS
-./gtfs_window.py --zip GTFS_bUCR.zip
+./gtfs_service_profile.py --zip GTFS_bUCR.zip
 
 # Values ready to load as Zabbix macros
-./gtfs_window.py --zip GTFS_bUCR.zip --macros
+./gtfs_service_profile.py --zip GTFS_bUCR.zip --macros
 
 # Against the current feed in the databus database
-./gtfs_window.py --pg "host=... dbname=databus user=zbx_ro password=..."
+./gtfs_service_profile.py --pg "host=... dbname=databus user=zbx_ro password=..."
 ```
 
 ### How to
@@ -61,8 +61,8 @@ flowchart LR
 The lines are in [`agent2/zabbix_agent2.conf`](../agent2/zabbix_agent2.conf):
 
 ```text
-UserParameter=macdt.window,/var/lib/zabbix/user_scripts/gtfs_window.py --url https://feeds.simovi.org/bucr/schedule/gtfs.zip --now
-UserParameter=databus.static,/var/lib/zabbix/user_scripts/gtfs_window.py --url http://orchestrator:8000/feed/schedule/feed.zip --now
+UserParameter=macdt.window,/var/lib/zabbix/user_scripts/gtfs_service_profile.py --url https://feeds.simovi.org/bucr/schedule/gtfs.zip --now
+UserParameter=databus.static,/var/lib/zabbix/user_scripts/gtfs_service_profile.py --url http://orchestrator:8000/feed/schedule/feed.zip --now
 ```
 
 Review both addresses on every new installation and restart the agent after changing them.
@@ -72,7 +72,7 @@ Review both addresses on every new installation and restart the agent after chan
 ```bash
 cd /home/zabbix
 docker run --rm --network databus_internal -v "$PWD/scripts/user_scripts":/s:ro --entrypoint bash \
-  simovilab/zabbix-agent2:ubuntu-7.4.3 -c '/s/gtfs_window.py --url http://orchestrator:8000/feed/schedule/feed.zip --now'
+  simovilab/zabbix-agent2:ubuntu-7.4.3 -c '/s/gtfs_service_profile.py --url http://orchestrator:8000/feed/schedule/feed.zip --now'
 ```
 
 `"window_ok": 1` means the GTFS was downloaded and analyzed.
@@ -117,9 +117,9 @@ docker run --rm --network databus_internal -v "$PWD/scripts/user_scripts":/s:ro 
 | `service_id` | — | Service used |
 | `horario_texto` | `macdt.horario_texto` | Service days and hours, readable |
 | `huecos_texto` | `macdt.huecos_texto` | Times with no scheduled buses, readable |
-| `gate_ventana` | `macdt.gate` | `1` inside the service window on a service day, `0` outside |
+| `gate_ventana` | `in_service_window` | `1` inside the service window on a service day, `0` outside |
 | `s_t` | `macdt.s_t` | Trips scheduled for this minute, S(t) |
-| `v_trips_max` | `macdt.v_trips_max` | P99 of the scheduled concurrency: normalizer of ρ |
+| `v_trips_max` | `max_concurrent_trips` | P99 of the scheduled concurrency: normalizer of ρ |
 | `hueco_cero_programado` | `macdt.hueco_programado` | `1` inside the window in a minute with no scheduled trips |
 | `dias_a_fin_vigencia` | `macdt.cal_dias_vigencia` | Days until the GTFS calendar `end_date` |
 

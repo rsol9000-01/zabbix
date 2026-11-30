@@ -114,16 +114,16 @@ With no vehicles in the feed, the percentages are `null`: the template discards 
 | `warmup` | — | `1` if the warm-up request succeeded |
 | `ts_sonda` | — | Probe time (Unix) |
 | `stale_s` | `gtfs.stale_s` | Fresh threshold used in this run |
-| `feed_age_vp_s`, `feed_age_tu_s` | `gtfs.feed_age_vp_s`, `gtfs.feed_age_tu_s` | Age of each feed header: whether the publisher runs (V_age) |
-| `v_trips` | `gtfs.v_trips` | Trips in the trip-updates feed (V_trips) |
+| `feed_age_vp_s`, `feed_age_tu_s` | `gtfs.feed_age_vp_s`, `feed_age_s` | Age of each feed header: whether the publisher runs (V_age) |
+| `v_trips` | `active_trips` | Trips in the trip-updates feed (V_trips) |
 | `v_vehicles` | `gtfs.v_vehicles` | Vehicles in the positions feed: denominator of V_gps |
 | `data_age_p50_s`, `data_age_p95_s`, `data_age_max_s` | `gtfs.data_age_p95_s`, `gtfs.data_age_max_s` | Age of the vehicle positions: p50, p95 and maximum (s) |
-| `v_gps_pct` | `gtfs.v_gps_pct` | % of vehicles with a fresh position (V_gps). `null` with no vehicles |
+| `v_gps_pct` | `gps_coverage_pct` | % of vehicles with a fresh position (V_gps). `null` with no vehicles |
 | `v_gps_frescos`, `v_gps_viejos`, `v_gps_sin_ts` | `gtfs.v_gps_frescos`, `gtfs.v_gps_viejos`, `gtfs.v_gps_sin_ts` | Vehicles by state |
 | `v_trips_sin_paradas` | `gtfs.v_trips_sin_paradas` | Published trips with no stops ahead |
 | `ts_igual_header_pct` | `gtfs.ts_igual_header_pct` | % of vehicles whose time is equal to or later than the header time: possible filler by databus |
 | `v_completeness_vp_pct` | `gtfs.completeness_vp_pct` | % of positions with trip, latitude, longitude and timestamp |
-| `v_completeness_tu_pct` | `gtfs.completeness_tu_pct` | % of trip updates with trip and at least one stop |
+| `v_completeness_tu_pct` | `trip_completeness_pct` | % of trip updates with trip and at least one stop |
 | `vehiculos` | — | List per vehicle: id, trip, timestamp, age, state, position, time source and stops ahead |
 | `vehiculos_texto` | `gtfs.vehiculos_texto` | One-line summary for the dashboard |
 | `vehiculos_html` | `gtfs.vehiculos_html` | HTML table for the *Item history* widget |
@@ -168,4 +168,4 @@ Requirement: the databus server and the GPS devices must keep their clocks synch
 - [`README.md`](../README.md): full deployment guide, items and alerts.
 - [`agent2/zabbix_agent2.conf`](../agent2/zabbix_agent2.conf): `UserParameter` lines.
 - [`templates/simovilab-databus.yml`](../templates/simovilab-databus.yml): master and dependent items.
-- [`gtfs_window.py`](../scripts/user_scripts/gtfs_window.py): operating window probe. See [its README](README-gtfs_window.md).
+- [`gtfs_service_profile.py`](../scripts/user_scripts/gtfs_service_profile.py): operating window probe. See [its README](README-gtfs_service_profile.md).

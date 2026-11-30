@@ -4,7 +4,7 @@
 
 ![Static Badge](https://img.shields.io/badge/Zabbix-7.4-white?logo=zabbix) ![Static Badge](https://img.shields.io/badge/archivo-templates%2Fsimovilab-infobus.yml-white)
 
-Mide la latencia de la API de infobus desde adentro (agente en srv-infobus, directo al orchestrator, sin Traefik ni TLS). Es el requisito no funcional de rendimiento del proyecto: el p95 de la última hora debe quedar bajo `{$T_LATENCY_CRIT}`. También recibe los resultados del bucle MACDT (umbral adaptativo `{$T_LATENCY_WARN}` y calibración de T_base) y resta la medición externa de `simovilab-infobus-ext` para separar red, TLS y Traefik.
+Mide la latencia de la API de infobus desde adentro (agente en srv-infobus, directo al orchestrator, sin Traefik ni TLS). Es el requisito no funcional de rendimiento del proyecto: el p95 de la última hora debe quedar bajo `{$LATENCY_CRIT_MS}`. También recibe los resultados del bucle MACDT (umbral adaptativo `{$LATENCY_WARN_MS}` y calibración de T_base) y resta la medición externa de `simovilab-infobus-ext` para separar red, TLS y Traefik.
 
 ## Resumen
 
@@ -21,7 +21,7 @@ Mide la latencia de la API de infobus desde adentro (agente en srv-infobus, dire
 | --- | --- | --- |
 | `infobus_probe.py` (`infobus.api`) | Maestro de todos los ítems `infobus.api.*`: ráfaga de 10 peticiones a next-trips por minuto | [README](README-infobus_probe.md) |
 | Agente en la red Docker de infobus | La sonda llama a `http://orchestrator:8000` | `AGENT_DOCKER_NETWORK` en el `.env` del agente |
-| Bucle MACDT (contenedor `macdt-loop` en srv-gestion) | Envía los trappers `macdt.*` y escribe `{$T_LATENCY_WARN}` | [README](README-macdt_loop.md) |
+| Bucle MACDT (contenedor `macdt-loop` en srv-gestion) | Envía los trappers `macdt.*` y escribe `{$LATENCY_WARN_MS}` | [README](README-macdt_loop.md) |
 | `simovilab-infobus-ext` en `Zabbix-server` | Los ítems `infobus.net.*` lo leen por el nombre fijo del host `Zabbix-server` | `LOCAL_TEMPLATE_*` |
 
 ## Árbol de alertas
@@ -53,13 +53,13 @@ Los nombres de las alertas son los que muestra Zabbix.
 
 | Alerta | Severidad | Se dispara cuando | La suprime |
 | --- | --- | --- | --- |
-| L_api p95 sostenido sobre el umbral adaptativo de MACDT | Alta | El p95 de la última hora no baja de {$T_LATENCY_WARN} durante {$T_LATENCY_WARN.SOSTENIDO}. La advertencia "sobre el umbral" depende de esta. | La API de InfoBus no responde correctamente, La sonda agota su cuota: la medicion no es valida |
+| L_api p95 sostenido sobre el umbral adaptativo de MACDT | Alta | El p95 de la última hora no baja de {$LATENCY_WARN_MS} durante {$LATENCY_WARN_WINDOW}. La advertencia "sobre el umbral" depende de esta. | La API de InfoBus no responde correctamente, La sonda agota su cuota: la medicion no es valida |
 | La API de InfoBus no responde correctamente | Alta | La ráfaga de next-trips no respondió todo 200/204 (500, sin conexión, 429…). | — |
-| L_api p95 incumple el RNF de 200 ms | Media | El p95 de la última hora supera {$T_LATENCY_CRIT} (requisito no funcional, fijo). | La API de InfoBus no responde correctamente, La sonda agota su cuota: la medicion no es valida |
+| L_api p95 incumple el RNF de 200 ms | Media | El p95 de la última hora supera {$LATENCY_CRIT_MS} (requisito no funcional, fijo). | La API de InfoBus no responde correctamente, La sonda agota su cuota: la medicion no es valida |
 | El bucle MACDT no reporta: puede estar caido | Media | 5 min sin datos de macdt.status. | — |
-| L_api p95 sobre el umbral adaptativo de MACDT | Advertencia | El p95 de la última hora supera {$T_LATENCY_WARN} (lo escribe el bucle MACDT). | La API de InfoBus no responde correctamente, La sonda agota su cuota: la medicion no es valida, L_api p95 sostenido sobre el umbral adaptativo de MACDT |
+| L_api p95 sobre el umbral adaptativo de MACDT | Advertencia | El p95 de la última hora supera {$LATENCY_WARN_MS} (lo escribe el bucle MACDT). | La API de InfoBus no responde correctamente, La sonda agota su cuota: la medicion no es valida, L_api p95 sostenido sobre el umbral adaptativo de MACDT |
 | Latencia de día sin servicio fuera de lo normal (204) | Advertencia | Promedio de 10 min mayor a {$INFOBUS.T204.FACTOR} × la mediana diaria. | — |
-| Latencia de día sin servicio sobre el umbral de MACDT (204) | Advertencia | El p95 de la última hora de las respuestas 204 supera {$T_LATENCY_WARN}. Sin servicio no hay N(t), así que MACDT deja el umbral en la semilla {$MACDT.T_BASE} (umbral de reposo). | La API de InfoBus no responde correctamente, La sonda agota su cuota: la medicion no es valida |
+| Latencia de día sin servicio sobre el umbral de MACDT (204) | Advertencia | El p95 de la última hora de las respuestas 204 supera {$LATENCY_WARN_MS}. Sin servicio no hay N(t), así que MACDT deja el umbral en la semilla {$LATENCY_BASE_MS} (umbral de reposo). | La API de InfoBus no responde correctamente, La sonda agota su cuota: la medicion no es valida |
 | Costo de abrir la conexión fuera de lo normal | Advertencia | Promedio de 10 min mayor a {$INFOBUS.SETUP.FACTOR} × la mediana diaria y mayor a {$INFOBUS.SETUP.MIN_MS} ms. | — |
 | La sonda agota su cuota: la medicion no es valida | Advertencia | Alguna respuesta 429 en el ciclo. | — |
 | MACDT: la latencia de infobus cambió más de lo permitido | Advertencia | La calibración quedó retenida: la recta nueva cambia más de MACDT_CALIB_MAX_DRIFT. Una persona decide si la aplica. | — |
@@ -75,23 +75,23 @@ Para que un cambio sobreviva a la siguiente importación, sobrescribir la macro 
 | `{$INFOBUS.SETUP.FACTOR}` | `2` | Veces la mediana diaria del costo de abrir la conexión que dispara la alerta. |
 | `{$INFOBUS.SETUP.MIN_MS}` | `5` | Mínimo (ms) para alertar el costo de abrir la conexión. |
 | `{$INFOBUS.T204.FACTOR}` | `2` | Veces la mediana diaria de la latencia 204 que dispara la alerta. |
-| `{$MACDT.B}` | `130` | b de T_base(t): costo fijo de la petición (ms). Lo escribe la calibración. |
-| `{$MACDT.BETA}` | `0.35` | β: peso de los buses activos (ρ). β = c·V_max ÷ promedio de T_base con buses. |
-| `{$MACDT.DELTA}` | `0` | δ de T_base(t): margen, P95 de los residuos de la regresión. |
-| `{$MACDT.F_CRIT}` | `0.7` | Factor que endurece T_warn con cobertura GPS crítica. |
-| `{$MACDT.M}` | `0` | m de T_base(t): ms por cada hora de paso en 5 h. Con 0, T_base es constante. |
-| `{$MACDT.T_BASE}` | `160` | Semilla de T_base. Se usa solo si N(t) falta o está viejo: días sin servicio o falla de la sonda. En día sin servicio es el umbral de reposo. Se puede cambiar en operación como macro de host de srv-infobus; el bucle la lee en cada ciclo. |
-| `{$MACDT.T_FLOOR}` | `91` | Piso de T_warn (ms). |
-| `{$MACDT.T_RNF}` | `350` | Techo de T_warn (ms). |
+| `{$LATENCY_BASE_B_MS}` | `130` | b de T_base(t): costo fijo de la petición (ms). Lo escribe la calibración. |
+| `{$BETA}` | `0.35` | β: peso de los buses activos (ρ). β = c·V_max ÷ promedio de T_base con buses. |
+| `{$LATENCY_BASE_DELTA_MS}` | `0` | δ de T_base(t): margen, P95 de los residuos de la regresión. |
+| `{$GPS_FACTOR}` | `0.7` | Factor que endurece T_warn con cobertura GPS crítica. |
+| `{$LATENCY_BASE_M_MS}` | `0` | m de T_base(t): ms por cada hora de paso en 5 h. Con 0, T_base es constante. |
+| `{$LATENCY_BASE_MS}` | `160` | Semilla de T_base. Se usa solo si N(t) falta o está viejo: días sin servicio o falla de la sonda. En día sin servicio es el umbral de reposo. Se puede cambiar en operación como macro de host de srv-infobus; el bucle la lee en cada ciclo. |
+| `{$LATENCY_MIN_MS}` | `91` | Piso de T_warn (ms). |
+| `{$LATENCY_SLO_MS}` | `350` | Techo de T_warn (ms). |
 | `{$Q_CRIT}` | `150` | Sin uso todavía (cola de eventos de Redis de infobus). |
 | `{$Q_WARN}` | `80` | Sin uso todavía (cola de eventos de Redis de infobus). |
-| `{$T_LATENCY_CRIT}` | `200` | Umbral crítico de L_api: el requisito no funcional. MACDT no lo cambia. |
-| `{$T_LATENCY_WARN}` | `160` | Umbral de advertencia de L_api. Lo sobrescribe el bucle MACDT cada minuto (macro de host). |
-| `{$T_LATENCY_WARN.SOSTENIDO}` | `30m` | Tiempo que el p95 debe mantenerse sobre T_warn para la alerta alta "sostenido". |
+| `{$LATENCY_CRIT_MS}` | `200` | Umbral crítico de L_api: el requisito no funcional. MACDT no lo cambia. |
+| `{$LATENCY_WARN_MS}` | `160` | Umbral de advertencia de L_api. Lo sobrescribe el bucle MACDT cada minuto (macro de host). |
+| `{$LATENCY_WARN_WINDOW}` | `30m` | Tiempo que el p95 debe mantenerse sobre T_warn para la alerta alta "sostenido". |
 
 ## Dashboard
 
-- **Operación infobus → Operación** (10 widgets): *T_LATENCY_WARN actual (escrito por MACDT)*, *Hora local*, *Estado del bucle MACDT*, *L_api p95 (última hora)*, *Too Many Requests (429)*, *API INFOBUS*, *T_warn = clamp(T_base(t) + F_crit·(δ + β·ρ·T_base(t)),  {T_FLOOR, T_RNF})*, *N(t). llegadas programas en 5 horas*, *Latencia de la API vs umbral de MACDT*, *Desglose de latencia*
+- **Operación infobus → Operación** (10 widgets): *LATENCY_WARN_MS actual (escrito por MACDT)*, *Hora local*, *Estado del bucle MACDT*, *L_api p95 (última hora)*, *Too Many Requests (429)*, *API INFOBUS*, *T_warn = clamp(T_base(t) + F_crit·(δ + β·ρ·T_base(t)),  {T_FLOOR, T_RNF})*, *N(t). llegadas programas en 5 horas*, *Latencia de la API vs umbral de MACDT*, *Desglose de latencia*
 
 ## Ítems
 
@@ -108,7 +108,7 @@ Para que un cambio sobreviva a la siguiente importación, sobrescribir la macro 
 | L_api maxima del ciclo | `infobus.api.lat_max` | Dependiente | ms |
 | L_api p50 del ciclo | `infobus.api.lat_p50` | Dependiente | ms |
 | L_api p90 del ciclo | `infobus.api.lat_p90` | Dependiente | ms |
-| L_api p95 real, ventana de 1 h | `infobus.api.lat_p95_1h` | Calculado | ms |
+| L_api p95 real, ventana de 1 h | `api_latency_p95_ms` | Calculado | ms |
 | Latencia en día sin servicio (respuestas 204) | `infobus.api.lat_sin_servicio` | Dependiente | ms |
 | Latencia en día sin servicio p95, ventana de 1 h (204) | `infobus.api.lat_sin_servicio_p95_1h` | Calculado | ms |
 | Llegadas programadas en 5 h, N(t) | `infobus.api.llegadas` | Dependiente | — |
@@ -138,5 +138,5 @@ Para que un cambio sobreviva a la siguiente importación, sobrescribir la macro 
 ## Notas
 
 - **Cuota:** next-trips permite 30 peticiones por minuto por IP. La sonda usa 10; si salta **La sonda agota su cuota**, el ciclo midió el 429 y no la latencia, y las alertas de latencia quedan suprimidas.
-- **p95 real:** con 10 peticiones, el p95 de la ráfaga es el máximo. El p95 real es `infobus.api.lat_p95_1h`, que calcula el servidor sobre unos 60 ciclos de la última hora.
-- **`{$T_LATENCY_WARN}` es una macro de host que el bucle MACDT escribe cada minuto.** El valor de la plantilla es solo la semilla.
+- **p95 real:** con 10 peticiones, el p95 de la ráfaga es el máximo. El p95 real es `api_latency_p95_ms`, que calcula el servidor sobre unos 60 ciclos de la última hora.
+- **`{$LATENCY_WARN_MS}` es una macro de host que el bucle MACDT escribe cada minuto.** El valor de la plantilla es solo la semilla.

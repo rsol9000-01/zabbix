@@ -52,13 +52,13 @@ Están definidas como `UserParameter` en `agent2/zabbix_agent2.conf` y como *plu
 | Clave | Mecanismo | Agente → destino | Qué produce | Estado |
 | --- | --- | --- | --- | --- |
 | `gtfs.probe[{$MACDT.STALE_S}]` | `gtfsrt_probe.py --stale 60` | srv-databus → `orchestrator:8000/feed/realtime` | 20 dependientes: viajes, vehículos, GPS, frescura, completitud | 🟢 activa |
-| `macdt.window` | `gtfs_window.py --now` | srv-databus → `feeds.simovi.org/bucr/schedule/gtfs.zip` | 10: ventana, gate, S_t, V_trips_max, calendario | 🟢 activa |
-| `databus.static` | `gtfs_window.py --now` | srv-databus → `orchestrator:8000/feed/schedule/feed.zip` | 3 dependientes + desfase calculado | 🟢 activa |
+| `macdt.window` | `gtfs_service_profile.py --now` | srv-databus → `feeds.simovi.org/bucr/schedule/gtfs.zip` | 10: ventana, gate, S_t, V_trips_max, calendario | 🟢 activa |
+| `databus.static` | `gtfs_service_profile.py --now` | srv-databus → `orchestrator:8000/feed/schedule/feed.zip` | 3 dependientes + desfase calculado | 🟢 activa |
 | `infobus.api` | `infobus_probe.py --repeat 10` | srv-infobus → `orchestrator:8000`, sin Traefik | 19: L_api, N(t), costo de consulta, 429 | 🟢 activa |
 | `infobus.api.ext` | `infobus_probe.py` | srv-gestion → `https://infobus.ucr.ac.cr` | 9: latencia externa; Zabbix calcula red y TLS + Traefik | 🟢 activa |
 | `host.tcp.established` | script + `sudo` | los 3 hosts | conexiones TCP establecidas | 🟢 activa |
 | Docker y contenedores | plugin Docker + descubrimiento | los 3 hosts, `docker.sock` | estado, código de salida y reinicios por contenedor | 🟢 activa |
-| `macdt-loop` | `macdt_loop.py` en contenedor | srv-gestion → API JSON-RPC de Zabbix | `{$T_LATENCY_WARN}` + 5 trappers | 🟢 activa |
+| `macdt-loop` | `macdt_loop.py` en contenedor | srv-gestion → API JSON-RPC de Zabbix | `{$LATENCY_WARN_MS}` + 5 trappers | 🟢 activa |
 | plugins PostgreSQL / Redis | Agent2 nativo | `database:5432` · `state:6379` | sesiones definidas; ninguna plantilla las usa | 🟡 sin ítems |
 | `pgsql.bloat.detail` | `psql` directo | — | comentado en `zabbix_agent2.conf` | ⚪ retirada |
 | V_displays | — | pantallas de parada | sin fuente de datos | 🟡 pendiente |
@@ -82,15 +82,15 @@ Es un stack single-node en Docker sobre srv-gestion, junto a Zabbix. `wazuh-init
 
 ## Lo que el diagrama deja ver
 
-1. **El histórico muestra el RNF de 200 ms incumplido en todo el horario de servicio.** `history_infobus.api.lat_p95_1h.csv` tiene 5 995 muestras del 4 al 10 de noviembre: mediana 256 ms, mínimo 115 y máximo 301. El 67 % de las muestras supera 200 ms. Por hora local, el p95 pasa de 200 ms entre las 4:00 y las 19:00 y baja a unos 120 ms de noche. Eso tiene dos consecuencias. Primero, `T_warn` queda pegado al techo `T_RNF = 200` casi todo el día, así que el umbral adaptativo pierde rango justo cuando debería actuar. Segundo, conviene aclarar que `lat_p95_1h` es el p95 de las medianas por ciclo, no de peticiones individuales.
+1. **El histórico muestra el RNF de 200 ms incumplido en todo el horario de servicio.** `history_api_latency_p95_ms.csv` tiene 5 995 muestras del 4 al 10 de noviembre: mediana 256 ms, mínimo 115 y máximo 301. El 67 % de las muestras supera 200 ms. Por hora local, el p95 pasa de 200 ms entre las 4:00 y las 19:00 y baja a unos 120 ms de noche. Eso tiene dos consecuencias. Primero, `T_warn` queda pegado al techo `T_RNF = 200` casi todo el día, así que el umbral adaptativo pierde rango justo cuando debería actuar. Segundo, conviene aclarar que `lat_p95_1h` es el p95 de las medianas por ciclo, no de peticiones individuales.
 
    | Hora (CR) | 0 | 2 | 3 | 4 | 5 | 6 | 8 | 10 | 12 | 14 | 16 | 18 | 19 | 20 | 22 | 23 |
    | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
    | Mediana del p95 (ms) | 120 | 161 | 187 | **214** | **246** | **279** | **287** | **287** | **281** | **285** | **265** | **241** | **208** | 188 | 125 | 119 |
 
 2. **srv-infobus ya aporta al lazo.** Antes toda la cadena salía de srv-databus. Ahora `infobus.api` da N(t) y L_api, y `macdt-loop` cierra el lazo entre los dos sistemas: lee ρ y V_gps de databus y escribe el umbral sobre infobus.
-3. **V_gps sigue midiendo frescura, y ahora gobierna F_crit.** `gtfs.v_gps_pct` se calcula como vehículos con GPS fresco ÷ `v_vehicles`. Un bus que deja de transmitir del todo sale del denominador y el porcentaje no baja. Falta `v_gps_cobertura_pct` contra `macdt.v_trips_max`.
+3. **V_gps sigue midiendo frescura, y ahora gobierna F_crit.** `gps_coverage_pct` se calcula como vehículos con GPS fresco ÷ `v_vehicles`. Un bus que deja de transmitir del todo sale del denominador y el porcentaje no baja. Falta `v_gps_cobertura_pct` contra `max_concurrent_trips`.
 4. **El estado interno de las bases no se observa.** Los *plugins* de PostgreSQL y Redis solo tienen sesiones, y ninguna plantilla define ítems que las usen. Hay dos opciones: agregar dos o tres ítems con un usuario `zabbix_ro` (`pg_monitor`), o declararlo fuera de alcance.
-5. **La comparación cruzada del estático es el mejor argumento de la plantilla.** `databus.static.desfase_s` resta lo que publica databus de la fuente autoritativa. Wazuh lo refuerza desde el otro plano con la regla 100121.
+5. **La comparación cruzada del estático es el mejor argumento de la plantilla.** `static_feed_lag_s` resta lo que publica databus de la fuente autoritativa. Wazuh lo refuerza desde el otro plano con la regla 100121.
 6. **srv-gestion es un punto único de observación.** Zabbix, el efector MACDT y Wazuh comparten host. Si srv-gestion cae, se pierden a la vez el monitoreo, el ajuste del umbral y la detección.
 7. **Las sondas maestras amortizan el costo.** Cinco ejecuciones por intervalo producen 61 ítems por dependencia, así que instrumentar el dominio no multiplica la carga sobre el sistema observado.

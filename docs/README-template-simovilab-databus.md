@@ -2,7 +2,7 @@
 
 ![Static Badge](https://img.shields.io/badge/Zabbix-7.4-white?logo=zabbix) ![Static Badge](https://img.shields.io/badge/file-templates%2Fsimovilab-databus.yml-white)
 
-Domain layer of databus. It measures whether the realtime transit data that databus publishes is complete and fresh: GTFS-RT feeds (`vehicle_positions.pb`, `trip_updates.pb`), the static GTFS, the service window derived from the schedule and the fleet load ρ that feeds the MACDT loop. Alerts only fire during service hours (`macdt.gate = 1`), so nights and days without service do not raise false alarms.
+Domain layer of databus. It measures whether the realtime transit data that databus publishes is complete and fresh: GTFS-RT feeds (`vehicle_positions.pb`, `trip_updates.pb`), the static GTFS, the service window derived from the schedule and the fleet load ρ that feeds the MACDT loop. Alerts only fire during service hours (`in_service_window = 1`), so nights and days without service do not raise false alarms.
 
 ## Overview
 
@@ -11,14 +11,14 @@ Domain layer of databus. It measures whether the realtime transit data that data
 | **File** | [`templates/simovilab-databus.yml`](../templates/simovilab-databus.yml) |
 | **Template** | `simovilab-databus` |
 | **Linked to** | `srv-databus`, through `ROLE_DATABUS_TEMPLATE_*` (autoregistration metadata `docker-autoreg databus`). It also defines `{$DB.SESSION} = databus`, used by `simovilab-database` on the same host. |
-| **Contents** | 43 items, 18 alerts, 14 macros |
+| **Contents** | 43 items, 19 alerts, 14 macros |
 
 ## Requirements
 
 | Requirement | Why | Where |
 | --- | --- | --- |
 | `gtfsrt_probe.py` (`gtfs.probe[{$MACDT.STALE_S}]`) | Master of all `gtfs.*` items | [README](README-gtfsrt_probe.md) |
-| `gtfs_window.py` (`macdt.window`, `databus.static`) | Service window and scheduled trips from the SIMOVI GTFS; static GTFS published by databus | [README](README-gtfs_window.md) |
+| `gtfs_service_profile.py` (`macdt.window`, `databus.static`) | Service window and scheduled trips from the SIMOVI GTFS; static GTFS published by databus | [README](README-gtfs_service_profile.md) |
 | Custom query `databus_static.sql` and `GRANT SELECT ON feed_feed TO zabbix_ro` | `databus.static.lm`, `databus.static.age_s` and `databus.static.version_texto`: the `feed.zip` of databus has no `Last-Modified` header, so the version of its version is read from `feed_feed.http_last_modified` | `agent2/pgsql-queries/`, [database guide](README-template-simovilab-database.md) |
 | Agent on the databus Docker network | The probes call `http://orchestrator:8000` | `AGENT_DOCKER_NETWORK` in the agent `.env` |
 | NTP on the databus server | The probe compares vehicle timestamps against the current time | Host |
@@ -42,10 +42,11 @@ flowchart TD
   T9["Cobertura GPS baja<br/><i>Warning</i>"]
   T10["Completitud de predicciones baja<br/><i>Warning</i>"]
   T11["Feed GTFS-RT atrasado<br/><i>Warning</i>"]
-  T12["Más viajes que el máximo programado<br/><i>Warning</i>"]
+  T12["Más viajes que el máximo programado<br/><i>Information</i>"]
   T13["Sin viajes activos<br/><i>Warning</i>"]
   T14["Sospecha de relleno de timestamps<br/><i>Warning</i>"]
-  T15["El GTFS que publica databus está desactualizado<br/><i>Not classified</i>"]
+  T15["El GTFS que publica databus está desactualizado<br/><i>Warning</i>"]
+  T16["Completitud de predicciones crítica<br/><i>High</i>"]
   T2 --> T9
   T2 --> T4
   T2 --> T10
@@ -72,6 +73,9 @@ flowchart TD
   T0 --> T3
   T1 --> T13
   T8 --> T15
+  T2 --> T16
+  T3 --> T16
+  T16 --> T10
 ```
 
 ## Alerts
@@ -80,22 +84,23 @@ flowchart TD
 | --- | --- | --- | --- |
 | GTFS estático vencido | Disaster | The GTFS calendar has no valid days left. | — |
 | Sin viajes activos sostenido | Disaster | During service hours, with scheduled trips, 10 min without any trip in the feed. | Capa D: feed GTFS-RT no alcanzable, Capa D: sonda sin datos |
-| Feed GTFS-RT muy atrasado | High | The trip-updates feed is older than {$MACDT.V_AGE.CRIT} s for 3 min. | Capa D: feed GTFS-RT no alcanzable, Capa D: sonda sin datos |
+| Feed GTFS-RT muy atrasado | High | The trip-updates feed is older than {$FEED_AGE_CRIT_S} s for 3 min. | Capa D: feed GTFS-RT no alcanzable, Capa D: sonda sin datos |
 | Capa D: feed GTFS-RT no alcanzable | High | The probe could not download the realtime feed. | — |
 | Capa D: sonda sin datos | High | 5 min without data from gtfs.probe. | Server DOWN!!! |
 | GTFS estático por vencer | High | {$MACDT.CAL.DIAS.WARN} days or less of calendar left. | — |
 | Capa D: ventana operativa no derivable | High | The service window could not be derived from the GTFS. | — |
-| Cobertura GPS crítica | High | During service hours, less than {$MACDT.V_GPS.CRIT} % of vehicles with fresh GPS for 5 min. | Capa D: feed GTFS-RT no alcanzable, Capa D: sonda sin datos |
+| Cobertura GPS crítica | High | During service hours, less than {$GPS_COVERAGE_CRIT_PCT} % of vehicles with fresh GPS for 5 min. | Capa D: feed GTFS-RT no alcanzable, Capa D: sonda sin datos |
+| Completitud de predicciones crítica | High | During service hours, completeness below {$TRIP_COMPLETENESS_CRIT_PCT} % for 5 min. | Capa D: feed GTFS-RT no alcanzable, Capa D: sonda sin datos |
 | databus no publica el GTFS estático | Average | The databus feed.zip does not return 200. | — |
 | SIMOVI no sirve el GTFS estático | Average | Downloading the source gtfs.zip does not return 200. | — |
 | Déficit de viajes | Average | During service hours, half or more of the scheduled trips are missing from the feed for 5 min. | Capa D: feed GTFS-RT no alcanzable, Capa D: sonda sin datos |
-| Feed GTFS-RT atrasado | Warning | The trip-updates feed is older than {$MACDT.V_AGE.WARN} s for 3 min. | Capa D: feed GTFS-RT no alcanzable, Capa D: sonda sin datos, Feed GTFS-RT muy atrasado |
-| Cobertura GPS baja | Warning | During service hours, less than {$MACDT.V_GPS.WARN} % of vehicles with fresh GPS for 5 min. | Capa D: feed GTFS-RT no alcanzable, Capa D: sonda sin datos, Cobertura GPS crítica |
-| Completitud de predicciones baja | Warning | During service hours, completeness below {$MACDT.COMPL.WARN} % for 5 min. | Capa D: feed GTFS-RT no alcanzable, Capa D: sonda sin datos |
-| Más viajes que el máximo programado | Warning | More trips in the feed than the schedule maximum for 5 min (ghost trips). | Capa D: feed GTFS-RT no alcanzable, Capa D: sonda sin datos |
+| Feed GTFS-RT atrasado | Warning | The trip-updates feed is older than {$FEED_AGE_WARN_S} s for 3 min. | Capa D: feed GTFS-RT no alcanzable, Capa D: sonda sin datos, Feed GTFS-RT muy atrasado |
+| Cobertura GPS baja | Warning | During service hours, less than {$GPS_COVERAGE_WARN_PCT} % of vehicles with fresh GPS for 5 min. | Capa D: feed GTFS-RT no alcanzable, Capa D: sonda sin datos, Cobertura GPS crítica |
+| Completitud de predicciones baja | Warning | During service hours, completeness below {$TRIP_COMPLETENESS_WARN_PCT} % for 5 min. | Capa D: feed GTFS-RT no alcanzable, Capa D: sonda sin datos |, Completitud de predicciones crítica
+| Más viajes que el máximo programado | Information | More trips in the feed than the schedule maximum for 5 min. Context, not a failure: late or early runs overlap. | Capa D: feed GTFS-RT no alcanzable, Capa D: sonda sin datos |
 | Sin viajes activos | Warning | During service hours, with scheduled trips, 3 min without trips in the feed. | Capa D: feed GTFS-RT no alcanzable, Capa D: sonda sin datos, Sin viajes activos sostenido |
 | Sospecha de relleno de timestamps | Warning | Dependent | Capa D: feed GTFS-RT no alcanzable, Capa D: sonda sin datos |
-| El GTFS que publica databus está desactualizado | Not classified | SIMOVI publishes a newer static GTFS version than the one databus holds (gap above {$MACDT.ZIP.DESFASE.WARN} s) during {$MACDT.ZIP.DESFASE.TIEMPO}. | databus no publica el GTFS estático, SIMOVI no sirve el GTFS estático |
+| El GTFS que publica databus está desactualizado | Warning | SIMOVI publishes a newer static GTFS version than the one databus holds (gap above {$STATIC_FEED_LAG_WARN_S} s) during {$STATIC_FEED_LAG_WINDOW}. | databus no publica el GTFS estático, SIMOVI no sirve el GTFS estático |
 
 ## Macros
 
@@ -106,17 +111,17 @@ Override a macro on the host to keep the change after the next import: *Data col
 | `{$CELERY.CONSUMERS.MIN:"celery"}` | `0` | Default Celery queue `celery`: no databus worker reads it. Keeps the `simovilab-celery` alert *no worker listening* closed for this queue only. |
 | `{$DB.SESSION}` | `databus` | Agent 2 session (simovilab-plugins.conf) and PostgreSQL database name used by the simovilab-database template linked to the same host. |
 | `{$MACDT.CAL.DIAS.WARN}` | `7` | Days in advance to warn that the GTFS calendar expires. |
-| `{$MACDT.COMPL.CRIT}` | `80` | Minimum trip-updates completeness (critical level, %). |
-| `{$MACDT.COMPL.WARN}` | `90` | Minimum trip-updates completeness before warning (%). |
-| `{$MACDT.RHO_CAP}` | `1.2` | Cap for ρ (fleet load). |
+| `{$TRIP_COMPLETENESS_CRIT_PCT}` | `80` | Minimum trip-updates completeness (critical level, %). |
+| `{$TRIP_COMPLETENESS_WARN_PCT}` | `90` | Minimum trip-updates completeness before warning (%). |
+| `{$LOAD_RATIO_CAP}` | `1.2` | Cap for ρ (fleet load). |
 | `{$MACDT.STALE_S}` | `60` | Seconds a position counts as fresh. Must equal databus TELEMETRY_GRACE_S. |
 | `{$MACDT.TSFILL.WARN}` | `50` | % of vehicles carrying the header time that counts as filler. |
-| `{$MACDT.V_AGE.CRIT}` | `70` | Maximum trip-updates feed age before the high alert (below the 75 s infobus tolerates). |
-| `{$MACDT.V_AGE.WARN}` | `45` | Maximum trip-updates feed age before warning (3 cycles of 15 s). |
-| `{$MACDT.V_GPS.CRIT}` | `70` | % of fresh GPS below which F_crit (3 cycles) and the high alert activate. |
-| `{$MACDT.V_GPS.WARN}` | `85` | % of fresh GPS below which a warning fires. F_crit is released above it. |
-| `{$MACDT.ZIP.DESFASE.TIEMPO}` | `25h` | Tiempo máximo que databus puede servir una versión del GTFS estático más vieja que la de SIMOVI: 1 h para detectar el cambio (revisión horaria a los :30) + 24 h hasta la siguiente exportación diaria |
-| `{$MACDT.ZIP.DESFASE.WARN}` | `0` | Allowed gap (s) between the version date of SIMOVI and the one of databus. Both dates are the same `Last-Modified` of SIMOVI, so the same version gives exactly 0. |
+| `{$FEED_AGE_CRIT_S}` | `70` | Maximum trip-updates feed age before the high alert (below the 75 s infobus tolerates). |
+| `{$FEED_AGE_WARN_S}` | `45` | Maximum trip-updates feed age before warning (3 cycles of 15 s). |
+| `{$GPS_COVERAGE_CRIT_PCT}` | `70` | % of fresh GPS below which F_crit (3 cycles) and the high alert activate. |
+| `{$GPS_COVERAGE_WARN_PCT}` | `85` | % of fresh GPS below which a warning fires. F_crit is released above it. |
+| `{$STATIC_FEED_LAG_WINDOW}` | `25h` | Tiempo máximo que databus puede servir una versión del GTFS estático más vieja que la de SIMOVI: 1 h para detectar el cambio (revisión horaria a los :30) + 24 h hasta la siguiente exportación diaria |
+| `{$STATIC_FEED_LAG_WARN_S}` | `0` | Allowed gap (s) between the version date of SIMOVI and the one of databus. Both dates are the same `Last-Modified` of SIMOVI, so the same version gives exactly 0. |
 
 ## Dashboard
 
@@ -132,16 +137,16 @@ Override a macro on the host to keep the change after the next import: *Data col
 | GTFS estático publicado por databus | `databus.static` | Agent (active) | — |
 | databus: versión vigente del estático (raw) | `pgsql.custom.query["{$DB.SESSION}",,,,databus_static]` | Agent (active) | — |
 | databus: antigüedad del estático | `databus.static.age_s` | Dependent | s |
-| databus: desfase del estático frente a la fuente | `databus.static.desfase_s` | Calculated | s |
+| databus: desfase del estático frente a la fuente | `static_feed_lag_s` | Calculated | s |
 | databus: fecha de la versión vigente del estático | `databus.static.lm` | Dependent | unixtime |
 | databus: versión vigente del estático (texto) | `databus.static.version_texto` | Dependent | — |
 | databus: código HTTP del estático | `databus.static.http` | Dependent | — |
 | databus: lectura del estático correcta | `databus.static.ok` | Dependent | — |
-| V_completeness de predicciones | `gtfs.completeness_tu_pct` | Dependent | — |
+| V_completeness de predicciones | `trip_completeness_pct` | Dependent | — |
 | V_completeness de posiciones | `gtfs.completeness_vp_pct` | Dependent | — |
 | Edad máxima de la posición GPS | `gtfs.data_age_max_s` | Dependent | s |
 | Calibrar el --stale contra la cadencia real | `gtfs.data_age_p95_s` | Dependent | — |
-| V_age del publicador de predicciones | `gtfs.feed_age_tu_s` | Dependent | s |
+| V_age del publicador de predicciones | `feed_age_s` | Dependent | s |
 | V_age del publicador de posiciones | `gtfs.feed_age_vp_s` | Dependent | s |
 | Raíz del árbol de alertas | `gtfs.fetch_ok` | Dependent | — |
 | Latencia del endpoint de predicciones | `gtfs.fetch_tu_ms` | Dependent | ms |
@@ -152,14 +157,14 @@ Override a macro on the host to keep the change after the next import: *Data col
 | Tabla de vehículos del feed (HTML) | `gtfs.vehiculos_html` | Dependent | — |
 | Edad de la posición GPS por vehículo | `gtfs.vehiculos_texto` | Dependent | — |
 | Vehículos con GPS fresco | `gtfs.v_gps_frescos` | Dependent | — |
-| V_gps. Entrada de F_crit | `gtfs.v_gps_pct` | Dependent | — |
+| V_gps. Entrada de F_crit | `gps_coverage_pct` | Dependent | — |
 | Vehículos sin timestamp | `gtfs.v_gps_sin_ts` | Dependent | — |
 | Vehículos con GPS viejo | `gtfs.v_gps_viejos` | Dependent | — |
-| V_trips. Entrada de F_load y G_load | `gtfs.v_trips` | Dependent | — |
+| V_trips. Entrada de F_load y G_load | `active_trips` | Dependent | — |
 | Viajes sin paradas por delante | `gtfs.v_trips_sin_paradas` | Dependent | — |
 | Denominador real de V_gps | `gtfs.v_vehicles` | Dependent | — |
 | Calendar age | `macdt.cal_dias_vigencia` | Dependent | — |
-| Schedule | `macdt.gate` | Dependent | — |
+| Schedule | `in_service_window` | Dependent | — |
 | Horario de servicio (texto) | `macdt.horario_texto` | Dependent | — |
 | Huecos sin buses programados (texto) | `macdt.huecos_texto` | Dependent | — |
 | scheduled slot | `macdt.hueco_programado` | Dependent | — |
@@ -168,15 +173,15 @@ Override a macro on the host to keep the change after the next import: *Data col
 | SIMOVI: versión del GTFS estático (texto) | `macdt.static_zip_version_texto` | Dependent | — |
 | SIMOVI: código HTTP del GTFS estático | `macdt.static_zip_http` | Dependent | — |
 | Scheduled trips | `macdt.s_t` | Dependent | — |
-| Max trips | `macdt.v_trips_max` | Dependent | — |
+| Max trips | `max_concurrent_trips` | Dependent | — |
 | macd-Maestro | `macdt.window` | Agent (active) | — |
 | Raíz del árbol de la ventana | `macdt.window_ok` | Dependent | — |
-| Calculo de p | `p.calculated` | Calculated | — |
+| Calculo de p | `load_ratio` | Calculated | — |
 
 </details>
 
 ## Notes
 
-- **ρ (`p.calculated`)** is `V_trips ÷ maximum scheduled trips`, capped at `{$MACDT.RHO_CAP}`. The MACDT loop reads it every minute to adapt the infobus latency threshold.
+- **ρ (`load_ratio`)** is `V_trips ÷ maximum scheduled trips`, capped at `{$LOAD_RATIO_CAP}`. The MACDT loop reads it every minute to adapt the infobus latency threshold.
 - **`{$MACDT.STALE_S}` must match `TELEMETRY_GRACE_S` of databus** (60 s). If it differs, V_gps counts vehicles as fresh or stale with a different rule than databus itself.
 - **Timestamp filler:** databus fills `vehicle.timestamp` with the header time on purpose; the probe counts it as fresh only when `vehicle.timestamp >= header.timestamp`. See [README-gtfsrt_probe](README-gtfsrt_probe.md).

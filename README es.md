@@ -77,15 +77,15 @@ flowchart LR
   M -- "JSONPath" --> D["Ítems dependientes"]
   D --> C["Ítems calculados<br/>ρ · L_api p95 · N(t)"]
   C --> L["macdt-loop<br/>T_warn = clamp(T_base + F_crit·(δ + β·ρ·T_base))<br/>T_base = b + m·N"]
-  L -- "macro de host T_LATENCY_WARN" --> T["Alertas"]
+  L -- "macro de host LATENCY_WARN_MS" --> T["Alertas"]
   D --> T
 ```
 
 | Sonda (clave) | Script | Agente | Qué mide |
 | --- | --- | --- | --- |
 | `gtfs.probe[{$MACDT.STALE_S}]` | `gtfsrt_probe.py` | srv-databus | Feeds GTFS-RT: viajes y vehículos activos, cobertura GPS, frescura y completitud |
-| `macdt.window` | `gtfs_window.py` | srv-databus | Horario del GTFS de la fuente: ventana de operación, viajes programados y V_trips_max |
-| `databus.static` | `gtfs_window.py` | srv-databus | GTFS estático que publica databus y su antigüedad |
+| `macdt.window` | `gtfs_service_profile.py` | srv-databus | Horario del GTFS de la fuente: ventana de operación, viajes programados y V_trips_max |
+| `databus.static` | `gtfs_service_profile.py` | srv-databus | GTFS estático que publica databus y su antigüedad |
 | `infobus.api` | `infobus_probe.py` | srv-infobus | Latencia interna de `next-trips` (sin Traefik), N(t) y costo de la consulta |
 | `infobus.api.ext` | `infobus_probe.py` | srv-gestion | Latencia externa de `next-trips` (red + TLS + Traefik) |
 | `host.tcp.established` | `zabbix-host-tcp-established.sh` | todos | Conexiones TCP establecidas del host |
@@ -276,10 +276,10 @@ Si la interfaz no abre:
 
 1. Lee de Databus-host ρ, la cobertura GPS y la ventana de operación, y de Infobus-host N(t), todo por la API de Zabbix.
 2. Calcula `T_warn = clamp(T_base(t) + F_crit × (δ + β·ρ·T_base(t)), T_floor, T_RNF)`, con `T_base(t) = b + m·N(t)`, el p95 normal para esa carga de llegadas. El margen sobre lo normal es δ (fijo) más `β·ρ·T_base(t)` (buses en ruta). F_crit solo reduce ese margen, así que una caída del GPS nunca deja el umbral por debajo de la latencia normal.
-3. Escribe el resultado en la macro de host `{$T_LATENCY_WARN}` de Infobus-host.
+3. Escribe el resultado en la macro de host `{$LATENCY_WARN_MS}` de Infobus-host.
 4. Envía su estado por trapper (`macdt.status`, `macdt.t_warn` y `macdt.t_base`).
 
-Mientras no hay calibración, `m = 0` y `δ = 0`, así que T_base vale `{$MACDT.B}` (130 ms). En un día sin servicio next-trips responde 204, así que no hay N(t) y T_base toma la semilla `{$MACDT.T_BASE}` (160 ms): es el umbral de reposo. La alerta *Latencia de día sin servicio sobre el umbral de MACDT (204)* compara contra él el p95 de la última hora de las respuestas 204. La calibración ajusta una regresión `latencia = b + m·N + c·V` con los datos de los últimos `MACDT_CALIB_WINDOW_D` días y escribe b, m, δ y β como macros de host.
+Mientras no hay calibración, `m = 0` y `δ = 0`, así que T_base vale `{$LATENCY_BASE_B_MS}` (130 ms). En un día sin servicio next-trips responde 204, así que no hay N(t) y T_base toma la semilla `{$LATENCY_BASE_MS}` (160 ms): es el umbral de reposo. La alerta *Latencia de día sin servicio sobre el umbral de MACDT (204)* compara contra él el p95 de la última hora de las respuestas 204. La calibración ajusta una regresión `latencia = b + m·N + c·V` con los datos de los últimos `MACDT_CALIB_WINDOW_D` días y escribe b, m, δ y β como macros de host.
 
 Antes de calibrar, revisar que los datos tengan suficiente variación de buses activos para medir su peso (c → β). `scripts/user_scripts/calibration_data_test.py` está montado en el contenedor como `/calibration_data_test.py`; solo lee de Zabbix y no escribe nada:
 
@@ -636,23 +636,24 @@ Los ítems *Dependiente* no consultan nada: toman un campo del JSON de su ítem 
 | GTFS estático publicado por databus | `databus.static` | Agente (activo) |
 | databus: versión vigente del estático (raw) | `pgsql.custom.query["{$DB.SESSION}",,,,databus_static]` | Agente (activo) |
 | databus: antigüedad del estático | `databus.static.age_s` | Dependiente |
-| databus: desfase del estático frente a la fuente | `databus.static.desfase_s` | Calculado |
+| databus: desfase del estático frente a la fuente | `static_feed_lag_s` | Calculado |
 | databus: fecha de la versión vigente del estático | `databus.static.lm` | Dependiente |
 | databus: versión vigente del estático (texto) | `databus.static.version_texto` | Dependiente |
 | databus: código HTTP del estático | `databus.static.http` | Dependiente |
 | databus: lectura del estático correcta | `databus.static.ok` | Dependiente |
-| V_completeness de predicciones | `gtfs.completeness_tu_pct` | Dependiente |
+| V_completeness de predicciones | `trip_completeness_pct` | Dependiente |
 | V_completeness de posiciones | `gtfs.completeness_vp_pct` | Dependiente |
 | Calibrar el --stale contra la cadencia real | `gtfs.data_age_p95_s` | Dependiente |
-| V_age del publicador de predicciones | `gtfs.feed_age_tu_s` | Dependiente |
+| V_age del publicador de predicciones | `feed_age_s` | Dependiente |
 | V_age del publicador de posiciones | `gtfs.feed_age_vp_s` | Dependiente |
 | Raíz del árbol de alertas | `gtfs.fetch_ok` | Dependiente |
 | Latencia del endpoint de predicciones | `gtfs.fetch_tu_ms` | Dependiente |
 | Latencia del endpoint de posiciones | `gtfs.fetch_vp_ms` | Dependiente |
 | gtfs-Maestro | `gtfs.probe[{$MACDT.STALE_S}]` | Agente (activo) |
 | Sospecha de relleno de timestamps | `gtfs.ts_igual_header_pct` | Dependiente |
-| V_gps. Entrada de F_crit | `gtfs.v_gps_pct` | Dependiente |
-| V_trips. Entrada de F_load y G_load | `gtfs.v_trips` | Dependiente |
+| El GTFS que publica databus está desactualizado | `simovilab-databus` | SIMOVI publica una versión del GTFS estático más nueva que la que tiene databus, durante {$STATIC_FEED_LAG_WINDOW}. |
+| V_gps. Entrada de F_crit | `gps_coverage_pct` | Dependiente |
+| V_trips. Entrada de F_load y G_load | `active_trips` | Dependiente |
 | Denominador real de V_gps | `gtfs.v_vehicles` | Dependiente |
 | Vehículos con GPS fresco | `gtfs.v_gps_frescos` | Dependiente |
 | Vehículos con GPS viejo | `gtfs.v_gps_viejos` | Dependiente |
@@ -663,7 +664,7 @@ Los ítems *Dependiente* no consultan nada: toman un campo del JSON de su ítem 
 | Edad de la posición GPS por vehículo | `gtfs.vehiculos_texto` | Dependiente |
 | Tabla de vehículos del feed (HTML) | `gtfs.vehiculos_html` | Dependiente |
 | Calendar age | `macdt.cal_dias_vigencia` | Dependiente |
-| Schedule | `macdt.gate` | Dependiente |
+| Schedule | `in_service_window` | Dependiente |
 | Horario de servicio (texto) | `macdt.horario_texto` | Dependiente |
 | Huecos sin buses programados (texto) | `macdt.huecos_texto` | Dependiente |
 | scheduled slot | `macdt.hueco_programado` | Dependiente |
@@ -672,10 +673,10 @@ Los ítems *Dependiente* no consultan nada: toman un campo del JSON de su ítem 
 | SIMOVI: versión del GTFS estático (texto) | `macdt.static_zip_version_texto` | Dependiente |
 | SIMOVI: código HTTP del GTFS estático | `macdt.static_zip_http` | Dependiente |
 | Scheduled trips | `macdt.s_t` | Dependiente |
-| Max trips | `macdt.v_trips_max` | Dependiente |
+| Max trips | `max_concurrent_trips` | Dependiente |
 | macd-Maestro | `macdt.window` | Agente (activo) |
 | Raíz del árbol de la ventana | `macdt.window_ok` | Dependiente |
-| Calculo de p | `p.calculated` | Calculado |
+| Calculo de p | `load_ratio` | Calculado |
 
 </details>
 
@@ -705,7 +706,7 @@ Los ítems *Dependiente* no consultan nada: toman un campo del JSON de su ítem 
 | Costo de abrir la conexión (DNS + TCP) | `infobus.api.setup_ms` | Dependiente |
 | Disponibilidad de /health/ | `infobus.api.health_ok` | Dependiente |
 | Too Many Requests (429): peticiones rechazadas por la cuota | `infobus.api.throttled` | Dependiente |
-| L_api p95 real, ventana de 1 h | `infobus.api.lat_p95_1h` | Calculado |
+| L_api p95 real, ventana de 1 h | `api_latency_p95_ms` | Calculado |
 | Conexion TCP al orchestrator | `infobus.api.tcp_connect_ms` | Dependiente |
 | Red: RTT de srv-gestion a srv-infobus, promedio 15 min | `infobus.net.rtt_ms` | Calculado |
 | Externo - interno: red + TLS + Traefik | `infobus.net.delta_ms` | Calculado |
@@ -824,18 +825,18 @@ Para cambiar una macro sin perder el cambio en la siguiente importación de plan
 
 | Macro | Valor por defecto | Plantilla | Qué controla |
 | --- | --- | --- | --- |
-| `{$T_LATENCY_WARN}` | `160` | `simovilab-infobus` | Umbral de advertencia de L_api. Lo sobrescribe el bucle MACDT cada minuto (macro de host). |
+| `{$LATENCY_WARN_MS}` | `160` | `simovilab-infobus` | Umbral de advertencia de L_api. Lo sobrescribe el bucle MACDT cada minuto (macro de host). |
 
 **Salen de la calibración (o de varios días de datos)**
 
 | Macro | Valor por defecto | Plantilla | Qué controla |
 | --- | --- | --- | --- |
 | `{$MACDT.TSFILL.WARN}` | `50` | `simovilab-databus` | % de vehículos con la hora del encabezado que se considera relleno. |
-| `{$MACDT.T_BASE}` | `160` | `simovilab-infobus` | Semilla de T_base. Se usa solo si N(t) falta o está viejo: días sin servicio o falla de la sonda. En día sin servicio es el umbral de reposo. Se puede cambiar en operación como macro de host de srv-infobus. |
-| `{$MACDT.B}` | `130` | `simovilab-infobus` | b de T_base(t): costo fijo de la petición (ms). Lo escribe la calibración. |
-| `{$MACDT.M}` | `0` | `simovilab-infobus` | m de T_base(t): ms por cada hora de paso en 5 h. Con 0, T_base es constante. |
-| `{$MACDT.DELTA}` | `0` | `simovilab-infobus` | δ de T_base(t): margen, P95 de los residuos de la regresión. |
-| `{$MACDT.BETA}` | `0.35` | `simovilab-infobus` | β: peso de los buses activos (ρ). β = c·V_max ÷ promedio de T_base con buses. |
+| `{$LATENCY_BASE_MS}` | `160` | `simovilab-infobus` | Semilla de T_base. Se usa solo si N(t) falta o está viejo: días sin servicio o falla de la sonda. En día sin servicio es el umbral de reposo. Se puede cambiar en operación como macro de host de srv-infobus. |
+| `{$LATENCY_BASE_B_MS}` | `130` | `simovilab-infobus` | b de T_base(t): costo fijo de la petición (ms). Lo escribe la calibración. |
+| `{$LATENCY_BASE_M_MS}` | `0` | `simovilab-infobus` | m de T_base(t): ms por cada hora de paso en 5 h. Con 0, T_base es constante. |
+| `{$LATENCY_BASE_DELTA_MS}` | `0` | `simovilab-infobus` | δ de T_base(t): margen, P95 de los residuos de la regresión. |
+| `{$BETA}` | `0.35` | `simovilab-infobus` | β: peso de los buses activos (ρ). β = c·V_max ÷ promedio de T_base con buses. |
 
 **Revisar en cada instalación nueva**
 
@@ -843,8 +844,8 @@ Para cambiar una macro sin perder el cambio en la siguiente importación de plan
 | --- | --- | --- | --- |
 | `{$CONTENEDOR.IGNORAR}` | `-init\|migrat\|-run-` | `simovilab servidor y sistema operativo` | Regex de contenedores que terminan a propósito (init, migraciones, run) y no se vigilan. |
 | `{$MACDT.STALE_S}` | `60` | `simovilab-databus` | Segundos para contar como fresca una posición. Igual a TELEMETRY_GRACE_S de databus. |
-| `{$MACDT.V_AGE.CRIT}` | `70` | `simovilab-databus` | Edad máxima del feed de predicciones antes de la alerta alta (bajo los 75 s que tolera infobus). |
-| `{$MACDT.V_AGE.WARN}` | `45` | `simovilab-databus` | Edad máxima del feed de predicciones antes de avisar (3 ciclos de 15 s). |
+| `{$FEED_AGE_CRIT_S}` | `70` | `simovilab-databus` | Edad máxima del feed de predicciones antes de la alerta alta (bajo los 75 s que tolera infobus). |
+| `{$FEED_AGE_WARN_S}` | `45` | `simovilab-databus` | Edad máxima del feed de predicciones antes de avisar (3 ciclos de 15 s). |
 | `{$DB.SESSION}` | `databus` / `infobus` | `simovilab-databus` / `simovilab-infobus` | Sesión del Agent 2 y nombre de la base PostgreSQL que lee `simovilab-database` en el mismo host. Debe coincidir con las sesiones de `agent2/simovilab-plugins.conf`. |
 
 **Ajuste fino de alertas (solo si hacen ruido o se quedan cortas)**
@@ -857,10 +858,10 @@ Para cambiar una macro sin perder el cambio en la siguiente importación de plan
 | `{$IO.PSI.CRIT}` | `40` | `simovilab servidor y sistema operativo` | Presión de disco (% del tiempo esperando disco, promedio de 1 min) para la alerta crítica. |
 | `{$IO.PSI.WARN}` | `20` | `simovilab servidor y sistema operativo` | Presión de disco para la alerta de advertencia. Entre 0 y 5 % en el laboratorio sin carga anómala. |
 | `{$MACDT.CAL.DIAS.WARN}` | `7` | `simovilab-databus` | Días de anticipación para avisar que vence el calendario del GTFS. |
-| `{$MACDT.COMPL.CRIT}` | `80` | `simovilab-databus` | Completitud mínima de predicciones (nivel crítico, %). |
-| `{$MACDT.COMPL.WARN}` | `90` | `simovilab-databus` | Completitud mínima de predicciones antes de avisar (%). |
-| `{$MACDT.ZIP.DESFASE.WARN}` | `0` | `simovilab-databus` | Desfase permitido (s) entre la fecha de versión de SIMOVI y la de databus. Con la misma versión es 0 exacto. |
-| `{$T_LATENCY_WARN.SOSTENIDO}` | `30m` | `simovilab-infobus` | Tiempo que el p95 debe mantenerse sobre T_warn para la alerta alta "sostenido". |
+| `{$TRIP_COMPLETENESS_CRIT_PCT}` | `80` | `simovilab-databus` | Completitud mínima de predicciones (nivel crítico, %). |
+| `{$TRIP_COMPLETENESS_WARN_PCT}` | `90` | `simovilab-databus` | Completitud mínima de predicciones antes de avisar (%). |
+| `{$STATIC_FEED_LAG_WARN_S}` | `0` | `simovilab-databus` | Desfase permitido (s) entre la fecha de versión de SIMOVI y la de databus. Con la misma versión es 0 exacto. |
+| `{$LATENCY_WARN_WINDOW}` | `30m` | `simovilab-infobus` | Tiempo que el p95 debe mantenerse sobre T_warn para la alerta alta "sostenido". |
 | `{$INFOBUS.SETUP.FACTOR}` | `2` | `simovilab-infobus` | Veces la mediana diaria del costo de abrir la conexión que dispara la alerta. |
 | `{$INFOBUS.SETUP.MIN_MS}` | `5` | `simovilab-infobus` | Mínimo (ms) para alertar el costo de abrir la conexión. |
 | `{$INFOBUS.T204.FACTOR}` | `2` | `simovilab-infobus` | Veces la mediana diaria de la latencia 204 que dispara la alerta. |
@@ -902,13 +903,13 @@ Las tres macros por cola aceptan contexto: `{$CELERY.QUEUE.WARN:"realtime_engine
 
 | Macro | Valor por defecto | Plantilla | Qué controla |
 | --- | --- | --- | --- |
-| `{$MACDT.RHO_CAP}` | `1.2` | `simovilab-databus` | Tope de ρ (carga de la flota). |
-| `{$MACDT.V_GPS.CRIT}` | `70` | `simovilab-databus` | % de GPS fresco bajo el que se activa F_crit (3 ciclos) y la alerta alta. |
-| `{$MACDT.V_GPS.WARN}` | `85` | `simovilab-databus` | % de GPS fresco bajo el que se avisa. Sobre este valor se libera F_crit. |
-| `{$T_LATENCY_CRIT}` | `200` | `simovilab-infobus` | Umbral crítico de L_api: el requisito no funcional. MACDT no lo cambia. |
-| `{$MACDT.T_FLOOR}` | `91` | `simovilab-infobus` | Piso de T_warn (ms). |
-| `{$MACDT.T_RNF}` | `350` | `simovilab-infobus` | Techo de T_warn (ms). |
-| `{$MACDT.F_CRIT}` | `0.7` | `simovilab-infobus` | Factor que endurece T_warn con cobertura GPS crítica. |
+| `{$LOAD_RATIO_CAP}` | `1.2` | `simovilab-databus` | Tope de ρ (carga de la flota). |
+| `{$GPS_COVERAGE_CRIT_PCT}` | `70` | `simovilab-databus` | % de GPS fresco bajo el que se activa F_crit (3 ciclos) y la alerta alta. |
+| `{$GPS_COVERAGE_WARN_PCT}` | `85` | `simovilab-databus` | % de GPS fresco bajo el que se avisa. Sobre este valor se libera F_crit. |
+| `{$LATENCY_CRIT_MS}` | `200` | `simovilab-infobus` | Umbral crítico de L_api: el requisito no funcional. MACDT no lo cambia. |
+| `{$LATENCY_MIN_MS}` | `91` | `simovilab-infobus` | Piso de T_warn (ms). |
+| `{$LATENCY_SLO_MS}` | `350` | `simovilab-infobus` | Techo de T_warn (ms). |
+| `{$GPS_FACTOR}` | `0.7` | `simovilab-infobus` | Factor que endurece T_warn con cobertura GPS crítica. |
 
 **Sin uso**
 
@@ -939,14 +940,15 @@ Las tres macros por cola aceptan contexto: `{$CELERY.QUEUE.WARN:"realtime_engine
 | Disk I/O pressure is critical | `simovilab servidor y sistema operativo` | Procesos esperando disco más del {$IO.PSI.CRIT} % del tiempo durante 5 min. |
 | Disk space critical (/) | `simovilab servidor y sistema operativo` | Menos de 10 % libre en /. |
 | Memory utilization critical | `simovilab servidor y sistema operativo` | Memoria en uso (sin la caché que se puede liberar) > 90 % durante 5 min. |
-| Feed GTFS-RT muy atrasado | `simovilab-databus` | El feed de predicciones tiene más de {$MACDT.V_AGE.CRIT} s durante 3 min. |
+| Feed GTFS-RT muy atrasado | `simovilab-databus` | El feed de predicciones tiene más de {$FEED_AGE_CRIT_S} s durante 3 min. |
 | Capa D: feed GTFS-RT no alcanzable | `simovilab-databus` | La sonda no pudo descargar el feed de tiempo real. |
 | Capa D: sonda sin datos | `simovilab-databus` | 5 min sin datos de gtfs.probe. |
 | GTFS estático por vencer | `simovilab-databus` | Quedan {$MACDT.CAL.DIAS.WARN} días o menos de calendario. |
 | Capa D: ventana operativa no derivable | `simovilab-databus` | No se pudo calcular el horario de servicio desde el GTFS. |
-| Cobertura GPS crítica | `simovilab-databus` | En horario, menos de {$MACDT.V_GPS.CRIT} % de vehículos con GPS fresco durante 5 min. |
+| Cobertura GPS crítica | `simovilab-databus` | En horario, menos de {$GPS_COVERAGE_CRIT_PCT} % de vehículos con GPS fresco durante 5 min. |
+| Completitud de predicciones crítica | `simovilab-databus` | En horario, completitud menor a {$TRIP_COMPLETENESS_CRIT_PCT} % durante 5 min. |
 | La API de InfoBus no responde correctamente | `simovilab-infobus` | La ráfaga de next-trips no respondió todo 200/204 (500, sin conexión, 429…). |
-| L_api p95 sostenido sobre el umbral adaptativo de MACDT | `simovilab-infobus` | El p95 de la última hora no baja de {$T_LATENCY_WARN} durante {$T_LATENCY_WARN.SOSTENIDO}. La advertencia "sobre el umbral" depende de esta. |
+| L_api p95 sostenido sobre el umbral adaptativo de MACDT | `simovilab-infobus` | El p95 de la última hora no baja de {$LATENCY_WARN_MS} durante {$LATENCY_WARN_WINDOW}. La advertencia "sobre el umbral" depende de esta. |
 | Container {#NAME}: Health state container is unhealthy *(oficial)* | `Docker by Zabbix agent 2` | Por contenedor: el healthcheck falla 2 veces en 2 min. |
 | PostgreSQL DOWN: database not reachable | `simovilab-database` | 2 lecturas seguidas sin respuesta. La aplicación no puede leer ni escribir datos. |
 | PostgreSQL: active connections critical | `simovilab-database` | Más de {$PG.CONN.ACTIVE.CRIT} durante 5 min. La base está saturada y la API empieza a agotar tiempos. |
@@ -970,7 +972,7 @@ Las tres macros por cola aceptan contexto: `{$CELERY.QUEUE.WARN:"realtime_engine
 | databus no publica el GTFS estático | `simovilab-databus` | El feed.zip de databus no devuelve 200. |
 | SIMOVI no sirve el GTFS estático | `simovilab-databus` | La descarga del gtfs.zip de la fuente no devuelve 200. |
 | Déficit de viajes | `simovilab-databus` | En horario, faltan en el feed la mitad o más de los viajes programados durante 5 min. |
-| L_api p95 incumple el RNF de 200 ms | `simovilab-infobus` | El p95 de la última hora supera {$T_LATENCY_CRIT} (requisito no funcional, fijo). |
+| L_api p95 incumple el RNF de 200 ms | `simovilab-infobus` | El p95 de la última hora supera {$LATENCY_CRIT_MS} (requisito no funcional, fijo). |
 | El bucle MACDT no reporta: puede estar caido | `simovilab-infobus` | 5 min sin datos de macdt.status. |
 | Container {#NAME}: Container has been stopped with error code *(oficial)* | `Docker by Zabbix agent 2` | Por contenedor: se detuvo con código de salida mayor a 0. |
 | Docker: Service is down *(oficial)* | `Docker by Zabbix agent 2` | El agente no puede hablar con Docker. |
@@ -990,17 +992,16 @@ Las tres macros por cola aceptan contexto: `{$CELERY.QUEUE.WARN:"realtime_engine
 | Memory utilization high | `simovilab servidor y sistema operativo` | Memoria en uso (sin la caché que se puede liberar) > 75 % durante 5 min. |
 | Datos de memoria sin actualizar | `simovilab servidor y sistema operativo` | `/srv/zabbix-disco/meminfo` tiene más de 5 min o no se puede leer (los archivos de CPU y presión salen del mismo timer). |
 | Contenedor {#NAME} se reinició | `simovilab servidor y sistema operativo` | Por contenedor: arrancó hace menos de {$CONTENEDOR.REINICIO.VENTANA} s. |
-| Feed GTFS-RT atrasado | `simovilab-databus` | El feed de predicciones tiene más de {$MACDT.V_AGE.WARN} s durante 3 min. |
-| Cobertura GPS baja | `simovilab-databus` | En horario, menos de {$MACDT.V_GPS.WARN} % de vehículos con GPS fresco durante 5 min. |
-| Completitud de predicciones baja | `simovilab-databus` | En horario, completitud menor a {$MACDT.COMPL.WARN} % durante 5 min. |
-| Más viajes que el máximo programado | `simovilab-databus` | Más viajes en el feed que el máximo del horario durante 5 min (viajes fantasma). |
+| Feed GTFS-RT atrasado | `simovilab-databus` | El feed de predicciones tiene más de {$FEED_AGE_WARN_S} s durante 3 min. |
+| Cobertura GPS baja | `simovilab-databus` | En horario, menos de {$GPS_COVERAGE_WARN_PCT} % de vehículos con GPS fresco durante 5 min. |
+| Completitud de predicciones baja | `simovilab-databus` | En horario, completitud menor a {$TRIP_COMPLETENESS_WARN_PCT} % durante 5 min. |
 | Sin viajes activos | `simovilab-databus` | En horario y con viajes programados, 3 min sin viajes en el feed. |
 | Sospecha de relleno de timestamps | `simovilab-databus` | En horario, más de {$MACDT.TSFILL.WARN} % de vehículos con la hora del encabezado durante 10 min. |
 | Latencia de día sin servicio fuera de lo normal (204) | `simovilab-infobus` | Promedio de 10 min mayor a {$INFOBUS.T204.FACTOR} × la mediana diaria. |
-| Latencia de día sin servicio sobre el umbral de MACDT (204) | `simovilab-infobus` | El p95 de la última hora de las respuestas 204 supera {$T_LATENCY_WARN} (la semilla {$MACDT.T_BASE} en días sin servicio). |
+| Latencia de día sin servicio sobre el umbral de MACDT (204) | `simovilab-infobus` | El p95 de la última hora de las respuestas 204 supera {$LATENCY_WARN_MS} (la semilla {$LATENCY_BASE_MS} en días sin servicio). |
 | Costo de abrir la conexión fuera de lo normal | `simovilab-infobus` | Promedio de 10 min mayor a {$INFOBUS.SETUP.FACTOR} × la mediana diaria y mayor a {$INFOBUS.SETUP.MIN_MS} ms. |
 | La sonda agota su cuota: la medicion no es valida | `simovilab-infobus` | Alguna respuesta 429 en el ciclo. |
-| L_api p95 sobre el umbral adaptativo de MACDT | `simovilab-infobus` | El p95 de la última hora supera {$T_LATENCY_WARN} (lo escribe el bucle MACDT). |
+| L_api p95 sobre el umbral adaptativo de MACDT | `simovilab-infobus` | El p95 de la última hora supera {$LATENCY_WARN_MS} (lo escribe el bucle MACDT). |
 | MACDT degradado: el umbral no se esta actualizando | `simovilab-infobus` | El bucle corre pero no puede calcular (datos viejos o faltantes). |
 | MACDT: la latencia de infobus cambió más de lo permitido | `simovilab-infobus` | La calibración quedó retenida: la recta nueva cambia más de MACDT_CALIB_MAX_DRIFT. Una persona decide si la aplica. |
 | External: connection setup cost out of the ordinary | `simovilab-infobus-ext` | Igual que la anterior, para la conexión pública (DNS + TCP + TLS). |
@@ -1020,16 +1021,11 @@ Las tres macros por cola aceptan contexto: `{$CELERY.QUEUE.WARN:"realtime_engine
 
 | Alerta | Plantilla | Se dispara cuando |
 | --- | --- | --- |
+| Más viajes que el máximo programado | `simovilab-databus` | Más viajes en el feed que el máximo del horario durante 5 min. Contexto, no falla: con atrasos o adelantos se solapan viajes. |
 | Docker: Version has changed *(oficial)* | `Docker by Zabbix agent 2` | Cambió la versión de Docker. |
 | PostgreSQL: service restarted | `simovilab-database` | PostgreSQL lleva menos de 10 min encendido (despliegue, reinicio del contenedor o caída). Se cierra sola. |
 | Redis: no memory limit set | `simovilab-database` | maxmemory = 0: sin límite, la alerta de memoria no puede dispararse y Redis puede crecer hasta agotar la memoria del servidor. No es una caída. |
 | Redis: service restarted | `simovilab-database` | Redis lleva menos de 10 min encendido. Se cierra sola. |
-
-**Sin clasificar**
-
-| Alerta | Plantilla | Se dispara cuando |
-| --- | --- | --- |
-| El GTFS que publica databus está desactualizado | `simovilab-databus` | SIMOVI publica una versión del GTFS estático más nueva que la que tiene databus, durante {$MACDT.ZIP.DESFASE.TIEMPO}. |
 
 
 ## Paso a producción

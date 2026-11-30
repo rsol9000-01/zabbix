@@ -297,22 +297,22 @@ zabbix_export:
           value_type: FLOAT
           units: ms
           params: 'percentile(//infobus.api.ext.lat_p50,1h,95)'
-          description: 'Same calculation as infobus.api.lat_p95_1h of the internal probe, measured from outside (Traefik + HTTPS): p95 of the per-minute p50 values of the last hour.'
+          description: 'Same calculation as api_latency_p95_ms of the internal probe, measured from outside (Traefik + HTTPS): p95 of the per-minute p50 values of the last hour.'
         - uuid: e09f4b3ebf7442ceae7d2c2785df0c4c
           name: 'Internal: L_api real p95, 1 h window'
           type: CALCULATED
           key: infobus.api.ext.int_p95_1h
           value_type: FLOAT
           units: ms
-          params: 'max(last_foreach(/*/infobus.api.lat_p95_1h))'
-          description: 'Copy of the internal probe p95, to compare it in this dashboard. It reads infobus.api.lat_p95_1h from whichever host has it (last_foreach over all hosts), so it works with any infobus host name (Infobus-host, srv-infobus...). Only the infobus host has that item.'
+          params: 'max(last_foreach(/*/api_latency_p95_ms))'
+          description: 'Copy of the internal probe p95, to compare it in this dashboard. It reads api_latency_p95_ms from whichever host has it (last_foreach over all hosts), so it works with any infobus host name (Infobus-host, srv-infobus...). Only the infobus host has that item.'
         - uuid: bd9263c51f55419dbc6f816841670493
           name: 'External - internal: last hour p95'
           type: CALCULATED
           key: infobus.api.ext.delta_p95_1h
           value_type: FLOAT
           units: ms
-          params: 'last(//infobus.api.ext.lat_p95_1h) - max(last_foreach(/*/infobus.api.lat_p95_1h))'
+          params: 'last(//infobus.api.ext.lat_p95_1h) - max(last_foreach(/*/api_latency_p95_ms))'
           description: 'What the public path (network, TLS and Traefik) adds to the next-trips p95: external p95 minus internal p95, both over the last hour.'
       macros:
         - macro: '{$INFOBUS.EXT.SETUP.FACTOR}'

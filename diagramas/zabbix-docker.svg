@@ -79,7 +79,7 @@ text.cap{fill:#5b6b7c}
 <text class="m cap" x="756" y="573" font-size="11">Python 3.12 · simovilab/macdt-loop:1.0</text>
 <line x1="756" y1="584" x2="1124" y2="584" stroke="#dde4ec"/>
 <text class="m" x="756" y="602" font-size="11">cada 60 s lee ρ, V_gps, gate y N(t)</text>
-<text class="m" x="756" y="620" font-size="11">escribe {$T_LATENCY_WARN} en Infobus-host</text>
+<text class="m" x="756" y="620" font-size="11">escribe {$LATENCY_WARN_MS} en Infobus-host</text>
 <text class="m" x="756" y="638" font-size="11">envía trappers macdt.* · --calibrate</text>
 <text class="m cap" x="756" y="662" font-size="9.5">MONTAJES</text>
 <rect x="756" y="670" width="10" height="10" rx="2" fill="#eef1f5" stroke="#5b6b7c" stroke-width="1.3"/>

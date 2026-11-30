@@ -46,7 +46,7 @@ zabbix_export:
         - uuid: b7db7517416e4d808e2b1fe3d92e9ae7
           name: 'databus: desfase del estático frente a la fuente'
           type: CALCULATED
-          key: databus.static.desfase_s
+          key: static_feed_lag_s
           delay: 5m
           value_type: FLOAT
           units: s
@@ -54,8 +54,9 @@ zabbix_export:
           params: 'last(//macdt.static_zip_lm) - last(//databus.static.lm)'
           triggers:
             - uuid: 5cbbc7f23c704a9d9eba788d67a7de4e
-              expression: 'min(/simovilab-databus/databus.static.desfase_s,{$MACDT.ZIP.DESFASE.TIEMPO})>{$MACDT.ZIP.DESFASE.WARN}'
+              expression: 'min(/simovilab-databus/static_feed_lag_s,{$STATIC_FEED_LAG_WINDOW})>{$STATIC_FEED_LAG_WARN_S}'
               name: 'El GTFS que publica databus está desactualizado'
+              priority: WARNING
               dependencies:
                 - name: 'databus no publica el GTFS estático'
                   expression: last(/simovilab-databus/databus.static.http)<>200
@@ -126,7 +127,7 @@ zabbix_export:
         - uuid: 9c6a80ec3d2d47919e07417af235fffa
           name: 'V_completeness de predicciones'
           type: DEPENDENT
-          key: gtfs.completeness_tu_pct
+          key: trip_completeness_pct
           value_type: FLOAT
           preprocessing:
             - type: JSONPATH
@@ -192,7 +193,7 @@ zabbix_export:
         - uuid: 77455c60df804f9ab0a5a9bcecb36767
           name: 'V_age del publicador de predicciones'
           type: DEPENDENT
-          key: gtfs.feed_age_tu_s
+          key: feed_age_s
           value_type: FLOAT
           units: s
           preprocessing:
@@ -208,7 +209,7 @@ zabbix_export:
             key: 'gtfs.probe[{$MACDT.STALE_S}]'
           triggers:
             - uuid: efad2902e2af46d1be1ea9a77b235008
-              expression: 'min(/simovilab-databus/gtfs.feed_age_tu_s,3m)>{$MACDT.V_AGE.WARN}'
+              expression: 'min(/simovilab-databus/feed_age_s,3m)>{$FEED_AGE_WARN_S}'
               name: 'Feed GTFS-RT atrasado'
               priority: WARNING
               description: 'Depende de las dos alertas de Capa D y de Feed GTFS-RT muy atrasado: si ya está activa la Alta, esta Advertencia no se abre.'
@@ -218,9 +219,9 @@ zabbix_export:
                 - name: 'Capa D: sonda sin datos'
                   expression: 'nodata(/simovilab-databus/gtfs.probe[{$MACDT.STALE_S}],5m)=1'
                 - name: 'Feed GTFS-RT muy atrasado'
-                  expression: 'min(/simovilab-databus/gtfs.feed_age_tu_s,3m)>{$MACDT.V_AGE.CRIT}'
+                  expression: 'min(/simovilab-databus/feed_age_s,3m)>{$FEED_AGE_CRIT_S}'
             - uuid: 61525e6b5b024f529e155002e5bdaf0f
-              expression: 'min(/simovilab-databus/gtfs.feed_age_tu_s,3m)>{$MACDT.V_AGE.CRIT}'
+              expression: 'min(/simovilab-databus/feed_age_s,3m)>{$FEED_AGE_CRIT_S}'
               name: 'Feed GTFS-RT muy atrasado'
               priority: HIGH
               description: 'Depende de las dos alertas de Capa D.'
@@ -377,7 +378,7 @@ zabbix_export:
         - uuid: d9befc0de79f4b8c8805ceb46024d79c
           name: 'V_gps. Entrada de F_crit'
           type: DEPENDENT
-          key: gtfs.v_gps_pct
+          key: gps_coverage_pct
           value_type: FLOAT
           preprocessing:
             - type: JSONPATH
@@ -417,7 +418,7 @@ zabbix_export:
         - uuid: d791b34261844ac3b04998eed6b32b43
           name: 'V_trips. Entrada de F_load y G_load'
           type: DEPENDENT
-          key: gtfs.v_trips
+          key: active_trips
           preprocessing:
             - type: JSONPATH
               parameters:
@@ -476,7 +477,7 @@ zabbix_export:
         - uuid: 3c718dea9ef54c0da00e46907d67634c
           name: Schedule
           type: DEPENDENT
-          key: macdt.gate
+          key: in_service_window
           description: '1 dentro de L–V 06:20–21:58, 0 fuera. Compuerta de toda la Capa D'
           valuemap:
             name: 'Horario operativo'
@@ -614,7 +615,7 @@ zabbix_export:
         - uuid: 29c0d5c86bb940e1b4c928a2c8e7ee7e
           name: 'Max trips'
           type: DEPENDENT
-          key: macdt.v_trips_max
+          key: max_concurrent_trips
           value_type: FLOAT
           preprocessing:
             - type: JSONPATH
@@ -652,9 +653,9 @@ zabbix_export:
         - uuid: 49e205c62d414a1cb9ff1f465e6031d3
           name: 'Calculo de p'
           type: CALCULATED
-          key: p.calculated
+          key: load_ratio
           value_type: FLOAT
-          params: 'min(last(//gtfs.v_trips) / last(//macdt.v_trips_max), {$MACDT.RHO_CAP})'
+          params: 'min(last(//active_trips) / last(//max_concurrent_trips), {$LOAD_RATIO_CAP})'
       macros:
         - macro: '{$CELERY.CONSUMERS.MIN:"celery"}'
           value: '0'
@@ -665,13 +666,13 @@ zabbix_export:
         - macro: '{$MACDT.CAL.DIAS.WARN}'
           value: '7'
           description: 'Avisar una semana antes de que venza el calendario'
-        - macro: '{$MACDT.COMPL.CRIT}'
+        - macro: '{$TRIP_COMPLETENESS_CRIT_PCT}'
           value: '80'
           description: '[ESP] 2.5'
-        - macro: '{$MACDT.COMPL.WARN}'
+        - macro: '{$TRIP_COMPLETENESS_WARN_PCT}'
           value: '90'
           description: '[ESP] 2.5'
-        - macro: '{$MACDT.RHO_CAP}'
+        - macro: '{$LOAD_RATIO_CAP}'
           value: '1.2'
           description: 'Tope de ρ'
         - macro: '{$MACDT.STALE_S}'
@@ -680,22 +681,22 @@ zabbix_export:
         - macro: '{$MACDT.TSFILL.WARN}'
           value: '50'
           description: 'SIMULADO. Calibrar en F6'
-        - macro: '{$MACDT.V_AGE.CRIT}'
+        - macro: '{$FEED_AGE_CRIT_S}'
           value: '70'
           description: 'Justo bajo los 75 s de RUN_FEED_HEALTH_MAX_AGE_SECONDS de infobus'
-        - macro: '{$MACDT.V_AGE.WARN}'
+        - macro: '{$FEED_AGE_WARN_S}'
           value: '45'
           description: '3 ciclos de construcción de 15 s'
-        - macro: '{$MACDT.V_GPS.CRIT}'
+        - macro: '{$GPS_COVERAGE_CRIT_PCT}'
           value: '70'
           description: ídem
-        - macro: '{$MACDT.V_GPS.WARN}'
+        - macro: '{$GPS_COVERAGE_WARN_PCT}'
           value: '85'
           description: '[ESP] 2.5, respaldado en Tóth et al.'
-        - macro: '{$MACDT.ZIP.DESFASE.TIEMPO}'
+        - macro: '{$STATIC_FEED_LAG_WINDOW}'
           value: 25h
           description: 'Tiempo máximo que databus puede servir una versión del GTFS estático más vieja que la de SIMOVI: 1 h para detectar el cambio (revisión horaria a los :30) + 24 h hasta la siguiente exportación diaria'
-        - macro: '{$MACDT.ZIP.DESFASE.WARN}'
+        - macro: '{$STATIC_FEED_LAG_WARN_S}'
           value: '0'
           description: 'Desfase permitido (s) entre la fecha de versión de SIMOVI y la de databus. Las dos fechas son el mismo Last-Modified de SIMOVI, así que con la misma versión el desfase es 0 exacto: cualquier valor mayor es una versión nueva sin importar'
       dashboards:
@@ -772,7 +773,7 @@ zabbix_export:
                       name: itemid.0
                       value:
                         host: simovilab-databus
-                        key: macdt.gate
+                        key: in_service_window
                     - type: STRING
                       name: thresholds.0.color
                       value: CFD8DC
@@ -897,7 +898,7 @@ zabbix_export:
                       name: itemid.0
                       value:
                         host: simovilab-databus
-                        key: gtfs.v_trips
+                        key: active_trips
                     - type: INTEGER
                       name: units_size
                       value: '25'
@@ -939,7 +940,7 @@ zabbix_export:
                       name: itemid.0
                       value:
                         host: simovilab-databus
-                        key: gtfs.feed_age_tu_s
+                        key: feed_age_s
                     - type: INTEGER
                       name: units_size
                       value: '25'
@@ -960,7 +961,7 @@ zabbix_export:
                       name: itemid.0
                       value:
                         host: simovilab-databus
-                        key: macdt.v_trips_max
+                        key: max_concurrent_trips
                     - type: INTEGER
                       name: units_size
                       value: '25'
@@ -1017,7 +1018,7 @@ zabbix_export:
                       name: itemid.0
                       value:
                         host: simovilab-databus
-                        key: databus.static.desfase_s
+                        key: static_feed_lag_s
                     - type: INTEGER
                       name: units_size
                       value: '25'
@@ -1095,7 +1096,7 @@ zabbix_export:
                       name: itemid.0
                       value:
                         host: simovilab-databus
-                        key: gtfs.completeness_tu_pct
+                        key: trip_completeness_pct
                     - type: INTEGER
                       name: units_size
                       value: '25'
@@ -1116,7 +1117,7 @@ zabbix_export:
                       name: itemid.0
                       value:
                         host: simovilab-databus
-                        key: p.calculated
+                        key: load_ratio
                     - type: INTEGER
                       name: units_size
                       value: '25'
@@ -1137,7 +1138,7 @@ zabbix_export:
                       name: itemid.0
                       value:
                         host: simovilab-databus
-                        key: gtfs.v_gps_pct
+                        key: gps_coverage_pct
                     - type: INTEGER
                       name: units_size
                       value: '25'
@@ -1289,7 +1290,7 @@ zabbix_export:
               newvalue: 'En horario'
   triggers:
     - uuid: 41456f19773a4ddfa4c4249d8d47bcf2
-      expression: 'last(/simovilab-databus/macdt.gate)=1 and max(/simovilab-databus/gtfs.v_gps_pct,5m)<{$MACDT.V_GPS.WARN}'
+      expression: 'last(/simovilab-databus/in_service_window)=1 and max(/simovilab-databus/gps_coverage_pct,5m)<{$GPS_COVERAGE_WARN_PCT}'
       name: 'Cobertura GPS baja'
       priority: WARNING
       dependencies:
@@ -1298,9 +1299,9 @@ zabbix_export:
         - name: 'Capa D: sonda sin datos'
           expression: 'nodata(/simovilab-databus/gtfs.probe[{$MACDT.STALE_S}],5m)=1'
         - name: 'Cobertura GPS crítica'
-          expression: 'last(/simovilab-databus/macdt.gate)=1 and max(/simovilab-databus/gtfs.v_gps_pct,5m)<{$MACDT.V_GPS.CRIT}'
+          expression: 'last(/simovilab-databus/in_service_window)=1 and max(/simovilab-databus/gps_coverage_pct,5m)<{$GPS_COVERAGE_CRIT_PCT}'
     - uuid: c507ce1b741b49db9e3dc7c1be0917a5
-      expression: 'last(/simovilab-databus/macdt.gate)=1 and max(/simovilab-databus/gtfs.v_gps_pct,5m)<{$MACDT.V_GPS.CRIT}'
+      expression: 'last(/simovilab-databus/in_service_window)=1 and max(/simovilab-databus/gps_coverage_pct,5m)<{$GPS_COVERAGE_CRIT_PCT}'
       name: 'Cobertura GPS crítica'
       priority: HIGH
       dependencies:
@@ -1309,7 +1310,7 @@ zabbix_export:
         - name: 'Capa D: sonda sin datos'
           expression: 'nodata(/simovilab-databus/gtfs.probe[{$MACDT.STALE_S}],5m)=1'
     - uuid: c5d6bd8445e64a4b8265a39775f4d25b
-      expression: 'last(/simovilab-databus/macdt.gate)=1 and max(/simovilab-databus/gtfs.completeness_tu_pct,5m)<{$MACDT.COMPL.WARN}'
+      expression: 'last(/simovilab-databus/in_service_window)=1 and max(/simovilab-databus/trip_completeness_pct,5m)<{$TRIP_COMPLETENESS_WARN_PCT}'
       name: 'Completitud de predicciones baja'
       priority: WARNING
       dependencies:
@@ -1317,8 +1318,19 @@ zabbix_export:
           expression: last(/simovilab-databus/gtfs.fetch_ok)=0
         - name: 'Capa D: sonda sin datos'
           expression: 'nodata(/simovilab-databus/gtfs.probe[{$MACDT.STALE_S}],5m)=1'
+        - name: 'Completitud de predicciones crítica'
+          expression: 'last(/simovilab-databus/in_service_window)=1 and max(/simovilab-databus/trip_completeness_pct,5m)<{$TRIP_COMPLETENESS_CRIT_PCT}'
+    - uuid: 7d3e9a41c2b84f06a1e5d8c3b9f27a64
+      expression: 'last(/simovilab-databus/in_service_window)=1 and max(/simovilab-databus/trip_completeness_pct,5m)<{$TRIP_COMPLETENESS_CRIT_PCT}'
+      name: 'Completitud de predicciones crítica'
+      priority: HIGH
+      dependencies:
+        - name: 'Capa D: feed GTFS-RT no alcanzable'
+          expression: last(/simovilab-databus/gtfs.fetch_ok)=0
+        - name: 'Capa D: sonda sin datos'
+          expression: 'nodata(/simovilab-databus/gtfs.probe[{$MACDT.STALE_S}],5m)=1'
     - uuid: abdaec51aaf5480e8f43d9a54715f9ad
-      expression: 'last(/simovilab-databus/macdt.gate)=1 and max(/simovilab-databus/macdt.s_t,5m)>=2 and (max(/simovilab-databus/macdt.s_t,5m)-max(/simovilab-databus/gtfs.v_trips,5m))>=max(/simovilab-databus/macdt.s_t,5m)/2'
+      expression: 'last(/simovilab-databus/in_service_window)=1 and max(/simovilab-databus/macdt.s_t,5m)>=2 and (max(/simovilab-databus/macdt.s_t,5m)-max(/simovilab-databus/active_trips,5m))>=max(/simovilab-databus/macdt.s_t,5m)/2'
       name: 'Déficit de viajes'
       priority: AVERAGE
       dependencies:
@@ -1327,21 +1339,22 @@ zabbix_export:
         - name: 'Capa D: sonda sin datos'
           expression: 'nodata(/simovilab-databus/gtfs.probe[{$MACDT.STALE_S}],5m)=1'
         - name: 'Sin viajes activos'
-          expression: 'last(/simovilab-databus/macdt.gate)=1 and max(/simovilab-databus/macdt.s_t,3m)>=1 and max(/simovilab-databus/gtfs.v_trips,3m)=0'
-          recovery_expression: 'last(/simovilab-databus/gtfs.v_trips)>=1 or last(/simovilab-databus/macdt.gate)=0'
+          expression: 'last(/simovilab-databus/in_service_window)=1 and max(/simovilab-databus/macdt.s_t,3m)>=1 and max(/simovilab-databus/active_trips,3m)=0'
+          recovery_expression: 'last(/simovilab-databus/active_trips)>=1 or last(/simovilab-databus/in_service_window)=0'
     - uuid: c55d8ed4f8e046c2843159fa995ca3eb
-      expression: 'min(/simovilab-databus/gtfs.v_trips,5m)>last(/simovilab-databus/macdt.v_trips_max)'
+      expression: 'min(/simovilab-databus/active_trips,5m)>last(/simovilab-databus/max_concurrent_trips)'
       name: 'Más viajes que el máximo programado'
-      priority: WARNING
+      priority: INFO
+      description: 'Contexto, no falla: con atrasos o adelantos se solapan viajes y load_ratio pasa de 1. Se sostiene 5 min antes de avisar.'
       dependencies:
         - name: 'Capa D: feed GTFS-RT no alcanzable'
           expression: last(/simovilab-databus/gtfs.fetch_ok)=0
         - name: 'Capa D: sonda sin datos'
           expression: 'nodata(/simovilab-databus/gtfs.probe[{$MACDT.STALE_S}],5m)=1'
     - uuid: 2982be5f6b4044bb8514e2c5c9997e54
-      expression: 'last(/simovilab-databus/macdt.gate)=1 and max(/simovilab-databus/macdt.s_t,3m)>=1 and max(/simovilab-databus/gtfs.v_trips,3m)=0'
+      expression: 'last(/simovilab-databus/in_service_window)=1 and max(/simovilab-databus/macdt.s_t,3m)>=1 and max(/simovilab-databus/active_trips,3m)=0'
       recovery_mode: RECOVERY_EXPRESSION
-      recovery_expression: 'last(/simovilab-databus/gtfs.v_trips)>=1 or last(/simovilab-databus/macdt.gate)=0'
+      recovery_expression: 'last(/simovilab-databus/active_trips)>=1 or last(/simovilab-databus/in_service_window)=0'
       name: 'Sin viajes activos'
       priority: WARNING
       dependencies:
@@ -1350,12 +1363,12 @@ zabbix_export:
         - name: 'Capa D: sonda sin datos'
           expression: 'nodata(/simovilab-databus/gtfs.probe[{$MACDT.STALE_S}],5m)=1'
         - name: 'Sin viajes activos sostenido'
-          expression: 'last(/simovilab-databus/macdt.gate)=1 and max(/simovilab-databus/macdt.s_t,10m)>=1 and max(/simovilab-databus/gtfs.v_trips,10m)=0'
-          recovery_expression: 'last(/simovilab-databus/gtfs.v_trips)>=1 or last(/simovilab-databus/macdt.gate)=0'
+          expression: 'last(/simovilab-databus/in_service_window)=1 and max(/simovilab-databus/macdt.s_t,10m)>=1 and max(/simovilab-databus/active_trips,10m)=0'
+          recovery_expression: 'last(/simovilab-databus/active_trips)>=1 or last(/simovilab-databus/in_service_window)=0'
     - uuid: d2e66eb955194ef28b7c8bcf549da2a3
-      expression: 'last(/simovilab-databus/macdt.gate)=1 and max(/simovilab-databus/macdt.s_t,10m)>=1 and max(/simovilab-databus/gtfs.v_trips,10m)=0'
+      expression: 'last(/simovilab-databus/in_service_window)=1 and max(/simovilab-databus/macdt.s_t,10m)>=1 and max(/simovilab-databus/active_trips,10m)=0'
       recovery_mode: RECOVERY_EXPRESSION
-      recovery_expression: 'last(/simovilab-databus/gtfs.v_trips)>=1 or last(/simovilab-databus/macdt.gate)=0'
+      recovery_expression: 'last(/simovilab-databus/active_trips)>=1 or last(/simovilab-databus/in_service_window)=0'
       name: 'Sin viajes activos sostenido'
       priority: DISASTER
       dependencies:
@@ -1364,7 +1377,7 @@ zabbix_export:
         - name: 'Capa D: sonda sin datos'
           expression: 'nodata(/simovilab-databus/gtfs.probe[{$MACDT.STALE_S}],5m)=1'
     - uuid: 2d1de297a66e437ba61981c7e79f0b60
-      expression: 'last(/simovilab-databus/macdt.gate)=1 and min(/simovilab-databus/gtfs.ts_igual_header_pct,10m)>{$MACDT.TSFILL.WARN}'
+      expression: 'last(/simovilab-databus/in_service_window)=1 and min(/simovilab-databus/gtfs.ts_igual_header_pct,10m)>{$MACDT.TSFILL.WARN}'
       name: 'Sospecha de relleno de timestamps'
       priority: WARNING
       dependencies:
@@ -1382,7 +1395,7 @@ zabbix_export:
         - color: 2774A4
           item:
             host: simovilab-databus
-            key: p.calculated
+            key: load_ratio
     - uuid: ed5e4be868c94a58ab5136b81cf5e68b
       name: 'databus: edad de la posición GPS'
       graph_items:
@@ -1401,7 +1414,7 @@ zabbix_export:
         - color: 2774A4
           item:
             host: simovilab-databus
-            key: gtfs.feed_age_tu_s
+            key: feed_age_s
         - sortorder: '1'
           color: F7941D
           item:
@@ -1431,7 +1444,7 @@ zabbix_export:
         - color: 199C0D
           item:
             host: simovilab-databus
-            key: gtfs.v_trips
+            key: active_trips
         - sortorder: '1'
           color: 2774A4
           item:
@@ -1441,7 +1454,7 @@ zabbix_export:
           color: F63100
           item:
             host: simovilab-databus
-            key: macdt.v_trips_max
+            key: max_concurrent_trips
         - sortorder: '3'
           color: 9C27B0
           item:

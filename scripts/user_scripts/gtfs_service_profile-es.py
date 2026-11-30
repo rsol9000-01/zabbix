@@ -13,9 +13,9 @@ Por que se deriva y no se escribe: si el GTFS cambia (nuevo horario, nueva ruta)
 los umbrales siguen al horario sin tocar Zabbix. Correr tras cada import de GTFS.
 
 Uso:
-  python3 gtfs_window.py --zip GTFS_bUCR.zip            # offline, desde el zip
-  python3 gtfs_window.py --pg "host=... dbname=databus user=zbx_ro password=..."
-  python3 gtfs_window.py --zip f.zip --macros           # solo macros de Zabbix
+  python3 gtfs_service_profile.py --zip GTFS_bUCR.zip            # offline, desde el zip
+  python3 gtfs_service_profile.py --pg "host=... dbname=databus user=zbx_ro password=..."
+  python3 gtfs_service_profile.py --zip f.zip --macros           # solo macros de Zabbix
 
 Dependencias: ninguna para --zip; psycopg[binary] para --pg
 """

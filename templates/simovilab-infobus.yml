@@ -35,7 +35,7 @@ zabbix_export:
           type: DEPENDENT
           key: infobus.api.buses_parada
           history: 90d
-          description: 'Viajes en curso que todavía tienen la parada medida por delante (in_progress = true en next-trips). Diagnóstico del costo por bus; la calibración usa gtfs.v_trips de databus, que es la variable de rho.'
+          description: 'Viajes en curso que todavía tienen la parada medida por delante (in_progress = true en next-trips). Diagnóstico del costo por bus; la calibración usa active_trips de databus, que es la variable de rho.'
           preprocessing:
             - type: JSONPATH
               parameters:
@@ -150,14 +150,14 @@ zabbix_export:
         - uuid: 9be8a046e08a43b89b2d1ac87fe21525
           name: 'L_api p95 real, ventana de 1 h'
           type: CALCULATED
-          key: infobus.api.lat_p95_1h
+          key: api_latency_p95_ms
           value_type: FLOAT
           units: ms
           params: 'percentile(//infobus.api.lat_p50,1h,95)'
           description: 'El p95 del RNF. ~600 muestras por hora.'
           triggers:
             - uuid: 3e04749615074eab87a0535f08e0e027
-              expression: 'last(/simovilab-infobus/infobus.api.lat_p95_1h)>{$T_LATENCY_CRIT}'
+              expression: 'last(/simovilab-infobus/api_latency_p95_ms)>{$LATENCY_CRIT_MS}'
               name: 'L_api p95 incumple el RNF de 200 ms'
               priority: AVERAGE
               dependencies:
@@ -166,7 +166,7 @@ zabbix_export:
                 - name: 'La sonda agota su cuota: la medicion no es valida'
                   expression: last(/simovilab-infobus/infobus.api.throttled)>0
             - uuid: 98edfb6df538451480794907aadbe5f5
-              expression: 'last(/simovilab-infobus/infobus.api.lat_p95_1h)>{$T_LATENCY_WARN}'
+              expression: 'last(/simovilab-infobus/api_latency_p95_ms)>{$LATENCY_WARN_MS}'
               name: 'L_api p95 sobre el umbral adaptativo de MACDT'
               priority: WARNING
               dependencies:
@@ -175,14 +175,14 @@ zabbix_export:
                 - name: 'La sonda agota su cuota: la medicion no es valida'
                   expression: last(/simovilab-infobus/infobus.api.throttled)>0
                 - name: 'L_api p95 sostenido sobre el umbral adaptativo de MACDT'
-                  expression: 'min(/simovilab-infobus/infobus.api.lat_p95_1h,{$T_LATENCY_WARN.SOSTENIDO})>{$T_LATENCY_WARN}'
+                  expression: 'min(/simovilab-infobus/api_latency_p95_ms,{$LATENCY_WARN_WINDOW})>{$LATENCY_WARN_MS}'
             - uuid: 1fc524dae8994f96b8fe9c66353814d0
-              expression: 'min(/simovilab-infobus/infobus.api.lat_p95_1h,{$T_LATENCY_WARN.SOSTENIDO})>{$T_LATENCY_WARN}'
+              expression: 'min(/simovilab-infobus/api_latency_p95_ms,{$LATENCY_WARN_WINDOW})>{$LATENCY_WARN_MS}'
               name: 'L_api p95 sostenido sobre el umbral adaptativo de MACDT'
               priority: HIGH
               description: |
                 El p95 de la última hora estuvo por encima de T_WARN durante todo
-                {$T_LATENCY_WARN.SOSTENIDO} (nunca bajó del umbral en ese lapso): no es un pico,
+                {$LATENCY_WARN_WINDOW} (nunca bajó del umbral en ese lapso): no es un pico,
                 es una degradación sostenida.
                 Estado definitivo: habilitada. Mientras MACDT no esté calibrado (T_WARN cerca del
                 piso y p95 diurno de ~290 ms por las horas de paso de next-trips, hallazgo H-01)
@@ -229,15 +229,15 @@ zabbix_export:
           value_type: FLOAT
           units: ms
           params: 'percentile(//infobus.api.lat_sin_servicio,1h,95)'
-          description: 'p95 de la última hora de las respuestas 204 (día sin servicio). Mismo tratamiento que infobus.api.lat_p95_1h en días de servicio. Sin datos en días hábiles.'
+          description: 'p95 de la última hora de las respuestas 204 (día sin servicio). Mismo tratamiento que api_latency_p95_ms en días de servicio. Sin datos en días hábiles.'
           triggers:
             - uuid: 9db68fb6217a4cb8a4b4689ea596b187
-              expression: 'last(/simovilab-infobus/infobus.api.lat_sin_servicio_p95_1h)>{$T_LATENCY_WARN}'
+              expression: 'last(/simovilab-infobus/infobus.api.lat_sin_servicio_p95_1h)>{$LATENCY_WARN_MS}'
               name: 'Latencia de día sin servicio sobre el umbral de MACDT (204)'
               priority: WARNING
               description: |
                 En día sin servicio no hay N(t), así que MACDT deja T_WARN en la semilla
-                {$MACDT.T_BASE} (umbral de reposo). Se dispara cuando el p95 de la última hora
+                {$LATENCY_BASE_MS} (umbral de reposo). Se dispara cuando el p95 de la última hora
                 de las respuestas 204 supera ese umbral. Un pico aislado no la abre: con un
                 valor por minuto, el p95 de 1 h solo sube si hay unos 3 picos en la misma hora.
                 Complementa la alerta relativa (factor sobre la mediana del día), que no
@@ -271,7 +271,7 @@ zabbix_export:
           key: infobus.api.llegadas_p95_1h
           value_type: FLOAT
           params: 'percentile(//infobus.api.llegadas,1h,95)'
-          description: 'Misma ventana y mismo percentil que infobus.api.lat_p95_1h, que es contra lo que se compara T_WARN. El bucle MACDT lo usa como N(t).'
+          description: 'Misma ventana y mismo percentil que api_latency_p95_ms, que es contra lo que se compara T_WARN. El bucle MACDT lo usa como N(t).'
         - uuid: 46315e08d097484b903040c1c0e309c2
           name: 'API de InfoBus responde correctamente'
           type: DEPENDENT
@@ -538,7 +538,7 @@ zabbix_export:
           key: macdt.t_base
           value_type: FLOAT
           units: ms
-          description: 'T_base(t) = b + m·N(t) + δ del ciclo, antes de aplicar (1 + β·ρ) y F_crit. Sin N(t) fresco es {$MACDT.T_BASE}.'
+          description: 'T_base(t) = b + m·N(t) + δ del ciclo, antes de aplicar (1 + β·ρ) y F_crit. Sin N(t) fresco es {$LATENCY_BASE_MS}.'
         - uuid: fb1120a1e6d041b8ad94406cf80af8dc
           name: 'T_warn escrito por MACDT'
           type: TRAP
@@ -570,28 +570,28 @@ zabbix_export:
         - macro: '{$INFOBUS.T204.FACTOR}'
           value: '2'
           description: 'Veces la mediana diaria de la latencia 204 que dispara la alerta de día sin servicio.'
-        - macro: '{$MACDT.B}'
+        - macro: '{$LATENCY_BASE_B_MS}'
           value: '130'
           description: 'b de T_base(t) = b + m·N(t) + δ: costo fijo. Semilla igual a T_BASE; la calibración lo escribe como macro de host.'
-        - macro: '{$MACDT.BETA}'
+        - macro: '{$BETA}'
           value: '0.35'
           description: 'Peso de los buses activos. La calibración lo escribe como macro de host: β = c·V_max ÷ promedio de T_base con buses, con c = ms por bus.'
-        - macro: '{$MACDT.DELTA}'
+        - macro: '{$LATENCY_BASE_DELTA_MS}'
           value: '0'
           description: 'δ: margen, p95 de los residuos de la regresión. Lo escribe la calibración.'
-        - macro: '{$MACDT.F_CRIT}'
+        - macro: '{$GPS_FACTOR}'
           value: '0.7'
           description: 'Endurecimiento del umbral con cobertura GPS bajo 70 %.'
-        - macro: '{$MACDT.M}'
+        - macro: '{$LATENCY_BASE_M_MS}'
           value: '0'
           description: 'm: ms por cada llegada programada en 5 h. Con 0 (sin calibrar) T_base es constante, como antes.'
-        - macro: '{$MACDT.T_BASE}'
+        - macro: '{$LATENCY_BASE_MS}'
           value: '160'
           description: 'Semilla. Se usa como T_base solo si no hay N(t) fresco (infobus.api.llegadas_p95_1h): días sin servicio o falla de la sonda. En día sin servicio es el umbral de reposo que compara la alerta de latencia 204. 160 desde 2026-11-21: la latencia 204 medida supera 130 y su p95 queda por encima de la p50. Se puede cambiar en operación como macro de host.'
-        - macro: '{$MACDT.T_FLOOR}'
+        - macro: '{$LATENCY_MIN_MS}'
           value: '91'
           description: 'Piso del umbral (decisión 2026-11-05: bajar de 130 a 91). Confirmar con la latencia nocturna.'
-        - macro: '{$MACDT.T_RNF}'
+        - macro: '{$LATENCY_SLO_MS}'
           value: '350'
           description: 'Techo contractual. No se mueve.'
         - macro: '{$Q_CRIT}'
@@ -600,13 +600,13 @@ zabbix_export:
         - macro: '{$Q_WARN}'
           value: '80'
           description: 'Longitud del stream events de Redis. Pendiente del agente en srv-infobus.'
-        - macro: '{$T_LATENCY_CRIT}'
+        - macro: '{$LATENCY_CRIT_MS}'
           value: '200'
           description: 'Fijo en el RNF. No lo mueve MACDT.'
-        - macro: '{$T_LATENCY_WARN}'
+        - macro: '{$LATENCY_WARN_MS}'
           value: '160'
           description: 'Semilla igual a T_BASE. Lo sobrescribe el bucle MACDT en F5.'
-        - macro: '{$T_LATENCY_WARN.SOSTENIDO}'
+        - macro: '{$LATENCY_WARN_WINDOW}'
           value: 30m
           description: 'Tiempo que el p95 debe mantenerse sobre T_WARN para la alerta Alta "sostenido".'
       dashboards:
@@ -616,7 +616,7 @@ zabbix_export:
             - name: Operación
               widgets:
                 - type: item
-                  name: 'T_LATENCY_WARN actual (escrito por MACDT)'
+                  name: 'LATENCY_WARN_MS actual (escrito por MACDT)'
                   width: '18'
                   height: '3'
                   fields:
@@ -874,7 +874,7 @@ zabbix_export:
                       name: itemid.0
                       value:
                         host: simovilab-infobus
-                        key: infobus.api.lat_p95_1h
+                        key: api_latency_p95_ms
                     - type: INTEGER
                       name: units_size
                       value: '25'
@@ -946,7 +946,7 @@ zabbix_export:
           color: 2774A4
           item:
             host: simovilab-infobus
-            key: infobus.api.lat_p95_1h
+            key: api_latency_p95_ms
         - sortorder: '2'
           color: F63100
           item:

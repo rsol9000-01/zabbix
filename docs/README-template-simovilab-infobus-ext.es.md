@@ -21,7 +21,7 @@ Mide la misma API de infobus desde afuera: el agente de srv-gestion llama al dom
 | --- | --- | --- |
 | `infobus_probe.py` con `--base https://<dominio público>` (`infobus.api.ext`) | Maestro de todos los ítems `infobus.api.ext.*` | `agent2/zabbix_agent2.conf`, [README](README-infobus_probe.md) |
 | `timeout: 30s` en el ítem maestro | Con TLS, 10 peticiones y la revisión horaria del GTFS, un ciclo tarda más que los 3 s por defecto. Cambiar el timeout de un ítem activo requiere reiniciar el agente | Plantilla |
-| `simovilab-infobus` en el host de infobus | `Internal: L_api real p95` lee `infobus.api.lat_p95_1h` con `last_foreach` desde cualquier host, se llame como se llame | Plantillas del rol en `.env` |
+| `simovilab-infobus` en el host de infobus | `Internal: L_api real p95` lee `api_latency_p95_ms` con `last_foreach` desde cualquier host, se llame como se llame | Plantillas del rol en `.env` |
 | API publicada detrás de Traefik | Sin Traefik no hay nada externo que medir | `simovilab/traefik` |
 
 ## Árbol de alertas

@@ -5,9 +5,9 @@ calibracion de MACDT pueda medir el peso de cada bus (c -> beta).
 
 Solo lee de Zabbix. No escribe macros, historial ni trappers.
 Usa exactamente los mismos datos que macdt_loop.py --calibrate (version p95):
-  latencia  = infobus.api.lat_p95_1h        (host infobus)
+  latencia  = api_latency_p95_ms        (host infobus)
   llegadas  = infobus.api.llegadas_p95_1h   (host infobus)   -> N
-  buses     = gtfs.v_trips                  (host databus)   -> V
+  buses     = active_trips                  (host databus)   -> V
   Latencia y llegadas se unen por minuto, igual que la calibracion.
 
 Se corre dentro del contenedor macdt-loop, que ya tiene credenciales y variables.
@@ -52,9 +52,9 @@ def main():
     desde = hasta - a.dias * 86400
 
     # Mismo cruce de datos que calibrar() en macdt_loop.py
-    lat = {c // 60: (c, v) for c, v in m.historial(z, m.HOST_INFOBUS, "infobus.api.lat_p95_1h", desde, hasta)}
+    lat = {c // 60: (c, v) for c, v in m.historial(z, m.HOST_INFOBUS, "api_latency_p95_ms", desde, hasta)}
     lleg = {c // 60: v for c, v in m.historial(z, m.HOST_INFOBUS, "infobus.api.llegadas_p95_1h", desde, hasta)}
-    vtr = m.historial(z, m.HOST_DATABUS, "gtfs.v_trips", desde, hasta)
+    vtr = m.historial(z, m.HOST_DATABUS, "active_trips", desde, hasta)
 
     filas, j = [], 0
     for minuto in sorted(set(lat) & set(lleg)):

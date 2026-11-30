@@ -10,7 +10,7 @@ This is the executor in the MAPE-K loop. Each cycle:
             with T_base(t) = b + m*N(t): the normal p95 for that load of arrivals.
             The margin above normal is delta (fixed) plus beta*rho*T_base(t)
             (active buses); F shrinks only that margin.
-  Execute   writes {$T_LATENCY_WARN} as a HOST macro on the infobus host
+  Execute   writes {$LATENCY_WARN_MS} as a HOST macro on the infobus host
   Knowledge records the cycle in history.jsonl for OE5 reproduction
 
 Why T_base is adjustable (early lab result, 2026-11-10):
@@ -23,15 +23,15 @@ Why T_base is adjustable (early lab result, 2026-11-10):
   m = weight of each arrival, b = fixed cost, delta = margin (percentile
   MACDT_CALIB_DELTA_PCT of the residuals, 95 by default). beta still carries
   the weight of active buses (rho).
-  Until a calibration runs, m = 0, delta = 0 and b = {$MACDT.T_BASE}: the loop
+  Until a calibration runs, m = 0, delta = 0 and b = {$LATENCY_BASE_MS}: the loop
   behaves exactly as before.
 
 Calibration (--calibrate, or daily with MACDT_CALIB_MODE=daily):
   regression latency = b + m*N + c*V on the probe's own data
-  (infobus.api.lat_p95_1h, infobus.api.llegadas_p95_1h) and databus
-  gtfs.v_trips over MACDT_CALIB_WINDOW_D days.
+  (api_latency_p95_ms, infobus.api.llegadas_p95_1h) and databus
+  active_trips over MACDT_CALIB_WINDOW_D days.
   Why p95 of 1 h and not the p50 of each cycle: the alert compares
-  {$T_LATENCY_WARN} against infobus.api.lat_p95_1h, and the loop feeds N with
+  {$LATENCY_WARN_MS} against api_latency_p95_ms, and the loop feeds N with
   infobus.api.llegadas_p95_1h. A line fitted on the p50 sits below the normal
   p95 when there are many arrivals, and the threshold ends up on top of normal
   behavior. Fitted on the p95, the line passes through the normal p95 of each
@@ -59,8 +59,8 @@ Why the macro is written at the HOST level instead of the template:
   and erase the loop state on every redeployment. The host macro overrides the
   inherited value, and init does not modify host macros.
 
-Why this script reads p.calculated instead of calculating rho:
-  this calculated item already applies {$MACDT.RHO_CAP}. Recalculating it here
+Why this script reads load_ratio instead of calculating rho:
+  this calculated item already applies {$LOAD_RATIO_CAP}. Recalculating it here
   would duplicate the definition and risk inconsistent results.
 
 Why the GPS factor F multiplies only the margin, not the whole threshold:
@@ -79,7 +79,7 @@ Why the GPS factor applies only while the operating-window gate is open:
   service.
 
 Why the critical threshold is not changed:
-  {$T_LATENCY_CRIT} is the service-level requirement. A commitment that relaxes
+  {$LATENCY_CRIT_MS} is the service-level requirement. A commitment that relaxes
   under load is not a commitment. The loop changes only the warning threshold.
 
 Why there is a freshness check:
@@ -157,29 +157,29 @@ CALIB_MAX_DRIFT = float(os.environ.get("MACDT_CALIB_MAX_DRIFT", "0.25"))
 CALIB_DELTA_PCT = float(os.environ.get("MACDT_CALIB_DELTA_PCT", "95"))
 
 # Items used by the calibration: same window and percentile as the alert
-ITEM_CALIB_LAT = "infobus.api.lat_p95_1h"
+ITEM_CALIB_LAT = "api_latency_p95_ms"
 ITEM_CALIB_N = "infobus.api.llegadas_p95_1h"
 
 # ---------------------------------------------------------------------------
 # Define the items queried on the databus host
 # ---------------------------------------------------------------------------
-ITEMS_DATABUS = ["p.calculated", "gtfs.v_gps_pct", "macdt.gate",
-                 "gtfs.v_trips", "macdt.v_trips_max", "gtfs.fetch_ok"]
+ITEMS_DATABUS = ["load_ratio", "gps_coverage_pct", "in_service_window",
+                 "active_trips", "max_concurrent_trips", "gtfs.fetch_ok"]
 
 # ---------------------------------------------------------------------------
 # Define the template macros containing calculation parameters
 # ---------------------------------------------------------------------------
-MACROS_NEEDED = ["{$MACDT.T_BASE}", "{$MACDT.BETA}", "{$MACDT.F_CRIT}",
-                 "{$MACDT.T_FLOOR}", "{$MACDT.T_RNF}",
-                 "{$MACDT.V_GPS.CRIT}", "{$MACDT.V_GPS.WARN}",
-                 "{$MACDT.M}", "{$MACDT.B}", "{$MACDT.DELTA}"]
+MACROS_NEEDED = ["{$LATENCY_BASE_MS}", "{$BETA}", "{$GPS_FACTOR}",
+                 "{$LATENCY_MIN_MS}", "{$LATENCY_SLO_MS}",
+                 "{$GPS_COVERAGE_CRIT_PCT}", "{$GPS_COVERAGE_WARN_PCT}",
+                 "{$LATENCY_BASE_M_MS}", "{$LATENCY_BASE_B_MS}", "{$LATENCY_BASE_DELTA_MS}"]
 
 # ---------------------------------------------------------------------------
 # Infobus item with N(t): arrivals over the same window as latency
 # ---------------------------------------------------------------------------
 ITEM_N = "infobus.api.llegadas_p95_1h"
 
-MACRO_OUT = "{$T_LATENCY_WARN}"
+MACRO_OUT = "{$LATENCY_WARN_MS}"
 
 
 # ---------------------------------------------------------------------------
@@ -527,7 +527,7 @@ def calibrar(z, dry_run=False, force=False):
     # -----------------------------------------------------------------------
     lat = {c // 60: (c, v) for c, v in historial(z, HOST_INFOBUS, ITEM_CALIB_LAT, desde, hasta)}
     lleg = {c // 60: v for c, v in historial(z, HOST_INFOBUS, ITEM_CALIB_N, desde, hasta)}
-    vtr = historial(z, HOST_DATABUS, "gtfs.v_trips", desde, hasta)
+    vtr = historial(z, HOST_DATABUS, "active_trips", desde, hasta)
     reg.update({"item_latencia": ITEM_CALIB_LAT, "item_n": ITEM_CALIB_N, "delta_pct": CALIB_DELTA_PCT})
 
     filas, j = [], 0
@@ -572,7 +572,7 @@ def calibrar(z, dry_run=False, force=False):
     # -----------------------------------------------------------------------
     beta = None
     if c is not None and c > 0:
-        v_max = leer_items(z, HOST_DATABUS, ["macdt.v_trips_max"])["macdt.v_trips_max"]["v"]
+        v_max = leer_items(z, HOST_DATABUS, ["max_concurrent_trips"])["max_concurrent_trips"]["v"]
         con_bus = [t_base_t(b, m, f[0]) for f in usadas if f[1] and f[1] > 0]
         if v_max and con_bus:
             beta = c * v_max / (sum(con_bus) / len(con_bus))
@@ -595,14 +595,16 @@ def calibrar(z, dry_run=False, force=False):
     ns = sorted(f[0] for f in usadas)
     n_bajo, n_alto = ns[int(0.05 * (len(ns) - 1))], ns[int(0.95 * (len(ns) - 1))]
     deriva = []
-    if all(k in previas for k in ("{$MACDT.M}", "{$MACDT.B}", "{$MACDT.DELTA}")) and previas["{$MACDT.M}"] > 0:
+    pb, pm, pd = (previas.get(k) for k in ("{$LATENCY_BASE_B_MS}", "{$LATENCY_BASE_M_MS}",
+                                           "{$LATENCY_BASE_DELTA_MS}"))
+    if None not in (pb, pm, pd) and pm > 0:
         for n in (n_bajo, n_alto):
-            viejo = t_base_t(previas["{$MACDT.B}"], previas["{$MACDT.M}"], n) + previas["{$MACDT.DELTA}"]
+            viejo = t_base_t(pb, pm, n) + pd
             nuevo = t_base_t(b, m, n) + delta
             if viejo > 0:
                 deriva.append(abs(nuevo - viejo) / viejo)
-        if beta is not None and previas.get("{$MACDT.BETA}", 0) > 0:
-            deriva.append(abs(beta - previas["{$MACDT.BETA}"]) / previas["{$MACDT.BETA}"])
+        if beta is not None and previas.get("{$BETA}", 0) > 0:
+            deriva.append(abs(beta - previas["{$BETA}"]) / previas["{$BETA}"])
     reg["deriva_max"] = round(max(deriva), 3) if deriva else None
     reg["n_bajo_alto"] = [n_bajo, n_alto]
 
@@ -616,11 +618,11 @@ def calibrar(z, dry_run=False, force=False):
     # -----------------------------------------------------------------------
     reg["estado"] = 1
     if not dry_run:
-        escribir_macro(z, HOST_INFOBUS, "{$MACDT.M}", round(m, 4))
-        escribir_macro(z, HOST_INFOBUS, "{$MACDT.B}", round(b, 2))
-        escribir_macro(z, HOST_INFOBUS, "{$MACDT.DELTA}", round(delta, 2))
+        escribir_macro(z, HOST_INFOBUS, "{$LATENCY_BASE_M_MS}", round(m, 4))
+        escribir_macro(z, HOST_INFOBUS, "{$LATENCY_BASE_B_MS}", round(b, 2))
+        escribir_macro(z, HOST_INFOBUS, "{$LATENCY_BASE_DELTA_MS}", round(delta, 2))
         if beta is not None:
-            escribir_macro(z, HOST_INFOBUS, "{$MACDT.BETA}", round(beta, 4))
+            escribir_macro(z, HOST_INFOBUS, "{$BETA}", round(beta, 4))
     return _cerrar_calib(z, reg, dry_run)
 
 
@@ -664,7 +666,7 @@ def ciclo(z, dry_run=False):
     items = leer_items(z, HOST_DATABUS, ITEMS_DATABUS)
     m = leer_macros(z, [TPL_DATABUS, TPL_INFOBUS], MACROS_NEEDED, host=HOST_INFOBUS)
 
-    rho_i = items["p.calculated"]
+    rho_i = items["load_ratio"]
     edad = ahora - rho_i["clock"] if rho_i["clock"] else None
 
     # -----------------------------------------------------------------------
@@ -680,9 +682,9 @@ def ciclo(z, dry_run=False):
         return reg
 
     rho = rho_i["v"]
-    v_gps_i = items["gtfs.v_gps_pct"]
+    v_gps_i = items["gps_coverage_pct"]
     v_gps = v_gps_i["v"]
-    gate = items["macdt.gate"]["v"]
+    gate = items["in_service_window"]["v"]
 
     st = cargar_estado()
     # -----------------------------------------------------------------------
@@ -693,8 +695,8 @@ def ciclo(z, dry_run=False):
     if gate != 1 or ahora - v_gps_i["clock"] > MAX_AGE:
         v_gps = None
         st = {"hardened": False, "below": 0}
-    factor, st_nuevo = factor_gps(v_gps, m["{$MACDT.V_GPS.CRIT}"],
-                                  m["{$MACDT.V_GPS.WARN}"], m["{$MACDT.F_CRIT}"], st)
+    factor, st_nuevo = factor_gps(v_gps, m["{$GPS_COVERAGE_CRIT_PCT}"],
+                                  m["{$GPS_COVERAGE_WARN_PCT}"], m["{$GPS_FACTOR}"], st)
 
     # -----------------------------------------------------------------------
     # T_base(t) = b + m*N(t). Use the T_BASE seed when N is stale.
@@ -705,24 +707,24 @@ def ciclo(z, dry_run=False):
         n_i = {"v": None, "clock": 0}   # Item not in the template yet: use T_BASE
     n_edad = ahora - n_i["clock"] if n_i["clock"] else None
     if n_i["v"] is None or n_edad is None or n_edad > MAX_AGE:
-        n_t, t_base = None, m["{$MACDT.T_BASE}"]
+        n_t, t_base = None, m["{$LATENCY_BASE_MS}"]
         log(f"  warning: {ITEM_N} missing or {n_edad} s old; using T_BASE = {t_base}")
     else:
         n_t = n_i["v"]
-        t_base = t_base_t(m["{$MACDT.B}"], m["{$MACDT.M}"], n_t)
+        t_base = t_base_t(m["{$LATENCY_BASE_B_MS}"], m["{$LATENCY_BASE_M_MS}"], n_t)
 
-    delta_t = m["{$MACDT.DELTA}"] if n_t is not None else 0.0   # the seed has no separate margin
-    t_warn, crudo = calcular_umbral(t_base, delta_t, m["{$MACDT.BETA}"], rho,
-                                    factor, m["{$MACDT.T_FLOOR}"], m["{$MACDT.T_RNF}"])
+    delta_t = m["{$LATENCY_BASE_DELTA_MS}"] if n_t is not None else 0.0   # the seed has no separate margin
+    t_warn, crudo = calcular_umbral(t_base, delta_t, m["{$BETA}"], rho,
+                                    factor, m["{$LATENCY_MIN_MS}"], m["{$LATENCY_SLO_MS}"])
 
     reg.update({
         "rho": rho, "rho_age_s": edad, "v_gps_pct": v_gps, "gate": gate,
-        "v_trips": items["gtfs.v_trips"]["v"],
-        "v_trips_max": items["macdt.v_trips_max"]["v"],
+        "v_trips": items["active_trips"]["v"],
+        "v_trips_max": items["max_concurrent_trips"]["v"],
         "fetch_ok": items["gtfs.fetch_ok"]["v"],
         "n_t": n_t, "n_age_s": n_edad,
-        "m": m["{$MACDT.M}"], "b": m["{$MACDT.B}"], "delta": m["{$MACDT.DELTA}"],
-        "t_base": round(t_base, 1), "beta": m["{$MACDT.BETA}"],
+        "m": m["{$LATENCY_BASE_M_MS}"], "b": m["{$LATENCY_BASE_B_MS}"], "delta": m["{$LATENCY_BASE_DELTA_MS}"],
+        "t_base": round(t_base, 1), "beta": m["{$BETA}"],
         "factor_gps": factor, "hardened": st_nuevo["hardened"],
         "t_warn_crudo": crudo, "t_warn": t_warn,
         "clamped": crudo != t_warn,
@@ -741,9 +743,10 @@ def ciclo(z, dry_run=False):
     enviar_trapper(z, HOST_INFOBUS, "macdt.status", 1)
     enviar_trapper(z, HOST_INFOBUS, "macdt.t_warn", t_warn)
     enviar_trapper(z, HOST_INFOBUS, "macdt.t_base", round(t_base, 1))
-    ecuacion = texto_ecuacion(m["{$MACDT.B}"], m["{$MACDT.M}"], m["{$MACDT.DELTA}"], n_t, t_base,
-                              m["{$MACDT.BETA}"], rho, factor, m["{$MACDT.T_FLOOR}"],
-                              m["{$MACDT.T_RNF}"], crudo, t_warn)
+    ecuacion = texto_ecuacion(m["{$LATENCY_BASE_B_MS}"], m["{$LATENCY_BASE_M_MS}"],
+                              m["{$LATENCY_BASE_DELTA_MS}"], n_t, t_base,
+                              m["{$BETA}"], rho, factor, m["{$LATENCY_MIN_MS}"],
+                              m["{$LATENCY_SLO_MS}"], crudo, t_warn)
     enviar_trapper(z, HOST_INFOBUS, "macdt.t_warn.eq", ecuacion)
     registrar(reg)
     log(f"N={n_t} T_base={t_base:.1f} rho={rho:.2f} v_gps={v_gps} F={factor} -> T_warn={t_warn} ms ({accion})")
