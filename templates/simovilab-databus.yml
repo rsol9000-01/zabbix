@@ -125,7 +125,7 @@ zabbix_export:
           master_item:
             key: databus.static
         - uuid: 9c6a80ec3d2d47919e07417af235fffa
-          name: 'V_completeness de predicciones'
+          name: 'Completitud de predicciones (trip_completeness_pct)'
           type: DEPENDENT
           key: trip_completeness_pct
           value_type: FLOAT
@@ -141,7 +141,7 @@ zabbix_export:
           master_item:
             key: 'gtfs.probe[{$MACDT.STALE_S}]'
         - uuid: a7e3e0ad4a144978a0489e01ac0dae42
-          name: 'V_completeness de posiciones'
+          name: 'Completitud de posiciones'
           type: DEPENDENT
           key: gtfs.completeness_vp_pct
           value_type: FLOAT
@@ -191,7 +191,7 @@ zabbix_export:
           master_item:
             key: 'gtfs.probe[{$MACDT.STALE_S}]'
         - uuid: 77455c60df804f9ab0a5a9bcecb36767
-          name: 'V_age del publicador de predicciones'
+          name: 'Edad del feed de predicciones (feed_age_s)'
           type: DEPENDENT
           key: feed_age_s
           value_type: FLOAT
@@ -231,7 +231,7 @@ zabbix_export:
                 - name: 'Capa D: sonda sin datos'
                   expression: 'nodata(/simovilab-databus/gtfs.probe[{$MACDT.STALE_S}],5m)=1'
         - uuid: 477b4b369f6548ac87bfa2f27c363bb4
-          name: 'V_age del publicador de posiciones'
+          name: 'Edad del feed de posiciones'
           type: DEPENDENT
           key: gtfs.feed_age_vp_s
           value_type: FLOAT
@@ -367,7 +367,7 @@ zabbix_export:
           name: 'Vehículos con GPS fresco'
           type: DEPENDENT
           key: gtfs.v_gps_frescos
-          description: 'Vehículos del feed con posición de hace --stale segundos o menos (60 s). Numerador de V_gps.'
+          description: 'Vehículos del feed con posición de hace --stale segundos o menos (60 s). Numerador de gps_coverage_pct.'
           preprocessing:
             - type: JSONPATH
               parameters:
@@ -376,7 +376,7 @@ zabbix_export:
           master_item:
             key: 'gtfs.probe[{$MACDT.STALE_S}]'
         - uuid: d9befc0de79f4b8c8805ceb46024d79c
-          name: 'V_gps. Entrada de F_crit'
+          name: 'Cobertura GPS (gps_coverage_pct). Entrada de k_gps'
           type: DEPENDENT
           key: gps_coverage_pct
           value_type: FLOAT
@@ -416,7 +416,7 @@ zabbix_export:
           master_item:
             key: 'gtfs.probe[{$MACDT.STALE_S}]'
         - uuid: d791b34261844ac3b04998eed6b32b43
-          name: 'V_trips. Entrada de F_load y G_load'
+          name: 'Viajes en curso (active_trips, n). Entrada de ρ'
           type: DEPENDENT
           key: active_trips
           preprocessing:
@@ -430,7 +430,7 @@ zabbix_export:
           name: 'Viajes sin paradas por delante'
           type: DEPENDENT
           key: gtfs.v_trips_sin_paradas
-          description: 'Viajes del feed de predicciones sin ninguna parada pendiente. Si se mantienen, el viaje terminó y databus no lo cerró: inflan V_trips y rho.'
+          description: 'Viajes del feed de predicciones sin ninguna parada pendiente. Si se mantienen, el viaje terminó y databus no lo cerró: inflan active_trips y ρ.'
           preprocessing:
             - type: JSONPATH
               parameters:
@@ -439,7 +439,7 @@ zabbix_export:
           master_item:
             key: 'gtfs.probe[{$MACDT.STALE_S}]'
         - uuid: 29f21536310440bfb62cee6282bac73f
-          name: 'Denominador real de V_gps'
+          name: 'Denominador real de gps_coverage_pct'
           type: DEPENDENT
           key: gtfs.v_vehicles
           preprocessing:
@@ -885,7 +885,7 @@ zabbix_export:
                       name: value_size
                       value: '25'
                 - type: item
-                  name: 'Viajes en el feed (V_trips)'
+                  name: 'Viajes en el feed (active_trips)'
                   x: '12'
                   'y': '8'
                   width: '12'
@@ -927,7 +927,7 @@ zabbix_export:
                       name: value_size
                       value: '25'
                 - type: item
-                  name: 'Edad del feed (V_age)'
+                  name: 'Edad del feed (feed_age_s)'
                   x: '20'
                   'y': '14'
                   width: '10'
@@ -1125,7 +1125,7 @@ zabbix_export:
                       name: value_size
                       value: '25'
                 - type: item
-                  name: 'Cobertura GPS % (V_gps)'
+                  name: 'Cobertura GPS % (gps_coverage_pct)'
                   x: '48'
                   'y': '11'
                   width: '12'

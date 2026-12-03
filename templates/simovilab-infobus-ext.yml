@@ -50,7 +50,7 @@ zabbix_export:
           master_item:
             key: infobus.api.ext
         - uuid: 6683b5d7b7774ea2a2a5b2fdad9dd07d
-          name: 'External: L_api cycle p50'
+          name: 'External: latency cycle p50'
           type: DEPENDENT
           key: infobus.api.ext.lat_p50
           units: ms
@@ -67,7 +67,7 @@ zabbix_export:
           master_item:
             key: infobus.api.ext
         - uuid: 48eb4a2c0f03493a84b863e532acbafc
-          name: 'External: L_api cycle p90'
+          name: 'External: latency cycle p90'
           type: DEPENDENT
           key: infobus.api.ext.lat_p90
           units: ms
@@ -291,7 +291,7 @@ zabbix_export:
           master_item:
             key: infobus.api.ext
         - uuid: 44c59d68affe4a2aa3882438d8f59459
-          name: 'External: L_api real p95, 1 h window'
+          name: 'External: latency real p95, 1 h window'
           type: CALCULATED
           key: infobus.api.ext.lat_p95_1h
           value_type: FLOAT
@@ -299,7 +299,7 @@ zabbix_export:
           params: 'percentile(//infobus.api.ext.lat_p50,1h,95)'
           description: 'Same calculation as api_latency_p95_ms of the internal probe, measured from outside (Traefik + HTTPS): p95 of the per-minute p50 values of the last hour.'
         - uuid: e09f4b3ebf7442ceae7d2c2785df0c4c
-          name: 'Internal: L_api real p95, 1 h window'
+          name: 'Internal: latency real p95, 1 h window'
           type: CALCULATED
           key: infobus.api.ext.int_p95_1h
           value_type: FLOAT
@@ -357,7 +357,7 @@ zabbix_export:
                       name: time_format
                       value: '1'
                 - type: item
-                  name: 'External L_api p95 (last hour)'
+                  name: 'External latency p95 (last hour)'
                   x: '18'
                   width: '18'
                   height: '3'
@@ -585,7 +585,7 @@ zabbix_export:
                       name: show_lines
                       value: '1'
                 - type: svggraph
-                  name: 'External L_api: cycle p50 and p90'
+                  name: 'External latency: cycle p50 and p90'
                   y: '15'
                   width: '72'
                   height: '7'
@@ -598,7 +598,7 @@ zabbix_export:
                       value: '0'
                     - type: STRING
                       name: ds.0.items.0
-                      value: 'External: L_api cycle p50'
+                      value: 'External: latency cycle p50'
                     - type: INTEGER
                       name: ds.0.transparency
                       value: '0'
@@ -613,7 +613,7 @@ zabbix_export:
                       value: '0'
                     - type: STRING
                       name: ds.1.items.0
-                      value: 'External: L_api cycle p90'
+                      value: 'External: latency cycle p90'
                     - type: INTEGER
                       name: ds.1.transparency
                       value: '0'
@@ -636,7 +636,7 @@ zabbix_export:
                       name: righty
                       value: '0'
                 - type: svggraph
-                  name: 'Last hour L_api p95: external vs internal'
+                  name: 'Last hour latency p95: external vs internal'
                   y: '22'
                   width: '72'
                   height: '7'
@@ -649,7 +649,7 @@ zabbix_export:
                       value: '0'
                     - type: STRING
                       name: ds.0.items.0
-                      value: 'External: L_api real p95, 1 h window'
+                      value: 'External: latency real p95, 1 h window'
                     - type: INTEGER
                       name: ds.0.transparency
                       value: '0'
@@ -664,7 +664,7 @@ zabbix_export:
                       value: '0'
                     - type: STRING
                       name: ds.1.items.0
-                      value: 'Internal: L_api real p95, 1 h window'
+                      value: 'Internal: latency real p95, 1 h window'
                     - type: INTEGER
                       name: ds.1.transparency
                       value: '0'

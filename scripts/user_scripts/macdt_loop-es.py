@@ -364,18 +364,18 @@ def calcular_umbral(t_base, delta, beta, rho, factor, t_floor, t_rnf):
 
 
 # ---------------------------------------------------------------------------
-# Armar la ecuación de T_warn con los valores del ciclo (para el dashboard)
+# Armar la ecuación de θ_warn con los valores del ciclo (para el dashboard)
 # ---------------------------------------------------------------------------
 def texto_ecuacion(b, m_, delta, n_t, t_base, beta, rho, factor, t_floor, t_rnf, crudo, t_warn):
-    """Sin N(t) fresco, T_base es la semilla y se muestra como un solo número."""
+    """Si A(t) no está disponible, θ_base es la semilla y se muestra como un solo número."""
     if n_t is None:
         normal, margen = f"{t_base:g}", f"{beta:g}·{rho:.2f}·{t_base:g}"
-        nota = " (sin N(t): T_base = semilla)"
+        nota = " (A(t) no disponible: θ_base = semilla)"
     else:
         normal = f"({b:g} + {m_:g}·{n_t:g})"
         margen = f"{delta:g} + {beta:g}·{rho:.2f}·{t_base:g}"
         nota = ""
-    eq = (f"T_warn = clamp({normal} + {factor:g}·({margen}), {t_floor:g}, {t_rnf:g})"
+    eq = (f"θ_warn = clamp({normal} + {factor:g}·({margen}), {t_floor:g}, {t_rnf:g})"
           f" = {t_warn:g} ms")
     if crudo != t_warn:
         eq += f" (sin limitar: {crudo:g})"
