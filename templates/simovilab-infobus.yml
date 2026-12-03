@@ -578,7 +578,7 @@ zabbix_export:
           description: 'Peso de los buses activos. La calibración lo escribe como macro de host: β = c·N ÷ promedio de θ_base(t) con viajes en curso, con c = ms por viaje y N = max_concurrent_trips.'
         - macro: '{$LATENCY_BASE_DELTA_MS}'
           value: '0'
-          description: 'δ: margen, p95 de los residuos de la regresión. Lo escribe la calibración.'
+          description: 'δ: margen, percentil 99 de los residuos de la regresión (MACDT_CALIB_DELTA_PCT). Lo escribe la calibración.'
         - macro: '{$GPS_FACTOR}'
           value: '0.7'
           description: 'k_gps: reduce el margen del umbral con cobertura GPS bajo 70 %.'

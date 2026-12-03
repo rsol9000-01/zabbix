@@ -21,7 +21,7 @@ Why T_base is adjustable (early lab result, 2026-11-10):
   N(t) = infobus.api.llegadas_p95_1h: arrivals over the same window and with the
   same percentile as the latency the threshold is compared with.
   m = weight of each arrival, b = fixed cost, delta = margin (percentile
-  MACDT_CALIB_DELTA_PCT of the residuals, 95 by default). beta still carries
+  MACDT_CALIB_DELTA_PCT of the residuals, 99 by default). beta still carries
   the weight of active buses (rho).
   Until a calibration runs, m = 0, delta = 0 and b = {$LATENCY_BASE_MS}: the loop
   behaves exactly as before.
@@ -116,7 +116,7 @@ Environment variables (all have reasonable defaults except access credentials):
   MACDT_INTERVAL, MACDT_MAX_AGE, MACDT_STATE_DIR
   MACDT_CALIB_MODE (daily | manual), MACDT_CALIB_HOUR (HH:MM),
   MACDT_CALIB_WINDOW_D, MACDT_CALIB_MIN_R2, MACDT_CALIB_MIN_POINTS,
-  MACDT_CALIB_MAX_DRIFT, MACDT_CALIB_DELTA_PCT (50-100, default 95)
+  MACDT_CALIB_MAX_DRIFT, MACDT_CALIB_DELTA_PCT (50-100, default 99)
   ZBX_SERVER, ZBX_SERVER_PORT         (for the macdt.status trapper item)
 
 Dependency: requests
@@ -161,8 +161,10 @@ CALIB_MIN_R2 = float(os.environ.get("MACDT_CALIB_MIN_R2", "0.8"))
 CALIB_MIN_POINTS = int(os.environ.get("MACDT_CALIB_MIN_POINTS", "300"))
 CALIB_MAX_DRIFT = float(os.environ.get("MACDT_CALIB_MAX_DRIFT", "0.25"))
 # Percentile of the residuals used as delta (margin above the normal p95).
-# 95: ~5 % of normal minutes above T_base; 99: ~1 %.
-CALIB_DELTA_PCT = float(os.environ.get("MACDT_CALIB_DELTA_PCT", "95"))
+# 95: ~5 % of normal minutes above T_base; 99: ~1 %. 99 since 2026-12-03:
+# with rho averaged over 1 h, the p95 left delta at 6.1 ms and the warning open
+# about 5 % of normal minutes (34 min in one lab day); the p99 gives 11.6 ms.
+CALIB_DELTA_PCT = float(os.environ.get("MACDT_CALIB_DELTA_PCT", "99"))
 
 # Items used by the calibration: same window and percentile as the alert
 ITEM_CALIB_LAT = "api_latency_p95_ms"
