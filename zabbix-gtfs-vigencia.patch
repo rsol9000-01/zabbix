@@ -1,0 +1,47 @@
+diff --git a/templates/simovilab-databus.yml b/templates/simovilab-databus.yml
+index 74c737b..c4af360 100644
+--- a/templates/simovilab-databus.yml
++++ b/templates/simovilab-databus.yml
+@@ -467,7 +467,7 @@ zabbix_export:
+             key: macdt.window
+           triggers:
+             - uuid: 31cb40337b804ba6b4eaad6d21712c88
+-              expression: 'last(/simovilab-databus/macdt.cal_dias_vigencia)<={$MACDT.CAL.DIAS.WARN}'
++              expression: 'last(/simovilab-databus/macdt.cal_dias_vigencia)>0 and last(/simovilab-databus/macdt.cal_dias_vigencia)<={$MACDT.CAL.DIAS.WARN}'
+               name: 'GTFS estático por vencer'
+               priority: HIGH
+             - uuid: 0cdff1260afc41f7ae26dc2aa55749b3
+@@ -665,7 +665,7 @@ zabbix_export:
+           description: 'Agent 2 session (simovilab-plugins.conf) and PostgreSQL database name used by the simovilab-database template linked to the same host.'
+         - macro: '{$MACDT.CAL.DIAS.WARN}'
+           value: '7'
+-          description: 'Avisar una semana antes de que venza el calendario'
++          description: 'Avisar una semana antes de que venza el calendario. Si se cambia, ajustar también el umbral amarillo/blanco (valor + 1) del widget «Días de vigencia del GTFS»'
+         - macro: '{$TRIP_COMPLETENESS_CRIT_PCT}'
+           value: '80'
+           description: '[ESP] 2.5'
+@@ -1238,6 +1238,24 @@ zabbix_export:
+                       value:
+                         host: simovilab-databus
+                         key: macdt.cal_dias_vigencia
++                    - type: STRING
++                      name: thresholds.0.color
++                      value: E53935
++                    - type: STRING
++                      name: thresholds.0.threshold
++                      value: '-100000'
++                    - type: STRING
++                      name: thresholds.1.color
++                      value: FFD54F
++                    - type: STRING
++                      name: thresholds.1.threshold
++                      value: '1'
++                    - type: STRING
++                      name: thresholds.2.color
++                      value: FFFFFF
++                    - type: STRING
++                      name: thresholds.2.threshold
++                      value: '8'
+                     - type: INTEGER
+                       name: units_size
+                       value: '25'
