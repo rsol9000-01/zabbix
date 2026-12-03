@@ -60,9 +60,17 @@ Por qué la macro se escribe en el nivel HOST y no en la plantilla:
   redespliegue. La macro del host prevalece sobre el valor heredado y el proceso
   de inicialización no modifica las macros de host.
 
-Por qué este script lee load_ratio en lugar de calcular rho:
+Por qué este script lee load_ratio_1h en lugar de calcular rho:
   este item calculado ya aplica {$LOAD_RATIO_CAP}. Recalcularlo aquí duplicaría
   la definición y podría producir resultados inconsistentes.
+
+Por qué rho es el promedio de 1 h de viajes en curso y no el conteo actual:
+  la alerta compara el p95 de 1 h de la latencia contra el umbral. Con el
+  conteo actual, un bus que termina su viaje baja el umbral en el mismo minuto,
+  mientras el p95 todavía arrastra una hora de mediciones tomadas con ese bus en
+  ruta (laboratorio, 2026-12-03 16:16: terminaron tres buses, el umbral bajó de
+  347 a 328 ms con un p95 plano de 329 ms). La calibración usa el mismo promedio
+  de 1 h, así que c y beta se miden en la misma escala de tiempo.
 
 Por qué el factor GPS F multiplica solo el margen y no todo el umbral:
   F aprieta el umbral cuando el dato de transporte ya viene degradado. Aplicado
@@ -166,7 +174,7 @@ ITEM_CALIB_N = "infobus.api.llegadas_p95_1h"
 # ---------------------------------------------------------------------------
 # Definir los items consultados en el host de databus
 # ---------------------------------------------------------------------------
-ITEMS_DATABUS = ["load_ratio", "gps_coverage_pct", "in_service_window",
+ITEMS_DATABUS = ["load_ratio_1h", "gps_coverage_pct", "in_service_window",
                  "active_trips", "max_concurrent_trips", "gtfs.fetch_ok"]
 
 # ---------------------------------------------------------------------------
@@ -535,12 +543,18 @@ def calibrar(z, dry_run=False, force=False):
     vtr = historial(z, HOST_DATABUS, "active_trips", desde, hasta)
     reg.update({"item_latencia": ITEM_CALIB_LAT, "item_n": ITEM_CALIB_N, "delta_pct": CALIB_DELTA_PCT})
 
-    filas, j = [], 0
+    # active_trips promediado en la última hora, la misma ventana que el p95
+    # (y que load_ratio_1h, que usa el ciclo para rho)
+    vtr = vtr if vtr else []
+    filas, j, i0 = [], 0, 0
     for minuto in sorted(set(lat) & set(lleg)):
         clock, latencia = lat[minuto]
-        while j + 1 < len(vtr) and vtr[j + 1][0] <= clock:
+        while j < len(vtr) and vtr[j][0] <= clock:
             j += 1
-        v = vtr[j][1] if vtr and vtr[j][0] <= clock and clock - vtr[j][0] <= MAX_AGE else None
+        while i0 < j and vtr[i0][0] <= clock - 3600:
+            i0 += 1
+        ventana = [x[1] for x in vtr[i0:j]]
+        v = sum(ventana) / len(ventana) if ventana and clock - vtr[j - 1][0] <= MAX_AGE else None
         filas.append((lleg[minuto], v, latencia))
     reg["puntos"] = len(filas)
 
@@ -671,7 +685,7 @@ def ciclo(z, dry_run=False):
     items = leer_items(z, HOST_DATABUS, ITEMS_DATABUS)
     m = leer_macros(z, [TPL_DATABUS, TPL_INFOBUS], MACROS_NEEDED, host=HOST_INFOBUS)
 
-    rho_i = items["load_ratio"]
+    rho_i = items["load_ratio_1h"]
     edad = ahora - rho_i["clock"] if rho_i["clock"] else None
 
     # -----------------------------------------------------------------------

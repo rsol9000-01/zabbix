@@ -689,6 +689,12 @@ zabbix_export:
                     - type: INTEGER
                       name: show_lines
                       value: '1'
+                    - type: STRING
+                      name: time_period.from
+                      value: now-1h
+                    - type: STRING
+                      name: time_period.to
+                      value: now
                 - type: svggraph
                   name: 'A(t): llegadas programadas en 5 h'
                   'y': '10'

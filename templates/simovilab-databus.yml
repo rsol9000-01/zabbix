@@ -656,6 +656,13 @@ zabbix_export:
           key: load_ratio
           value_type: FLOAT
           params: 'min(last(//active_trips) / last(//max_concurrent_trips), {$LOAD_RATIO_CAP})'
+        - uuid: b1ecf484b49b4c5d93985086cb1250a8
+          name: 'ρ promedio de 1 h (para MACDT)'
+          type: CALCULATED
+          key: load_ratio_1h
+          value_type: FLOAT
+          params: 'min(avg(//active_trips,1h) / last(//max_concurrent_trips), {$LOAD_RATIO_CAP})'
+          description: 'Viajes en curso promediados en la última hora, divididos entre el máximo del horario. Es la ρ de la regla de MACDT: usa la misma ventana de 1 h que el p95 de latencia con que se compara el umbral, para que un bus que entra o sale no mueva el umbral en el mismo minuto. load_ratio, instantánea, queda para R4.'
       macros:
         - macro: '{$CELERY.CONSUMERS.MIN:"celery"}'
           value: '0'
