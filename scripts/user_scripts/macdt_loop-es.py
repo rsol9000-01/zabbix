@@ -64,13 +64,19 @@ Por qué este script lee load_ratio_1h en lugar de calcular rho:
   este item calculado ya aplica {$LOAD_RATIO_CAP}. Recalcularlo aquí duplicaría
   la definición y podría producir resultados inconsistentes.
 
-Por qué rho es el promedio de 1 h de viajes en curso y no el conteo actual:
+Por qué rho es el p95 de 1 h de viajes en curso y no el conteo actual ni el promedio:
   la alerta compara el p95 de 1 h de la latencia contra el umbral. Con el
   conteo actual, un bus que termina su viaje baja el umbral en el mismo minuto,
   mientras el p95 todavía arrastra una hora de mediciones tomadas con ese bus en
   ruta (laboratorio, 2026-12-03 16:16: terminaron tres buses, el umbral bajó de
-  347 a 328 ms con un p95 plano de 329 ms). La calibración usa el mismo promedio
+  347 a 328 ms con un p95 plano de 329 ms). La calibración usa la misma estadística
   de 1 h, así que c y beta se miden en la misma escala de tiempo.
+  Es el p95 y no el promedio porque la latencia y N(t) también son p95: el p95
+  de la latencia conserva los minutos lentos de un pico de buses hasta que salen
+  de la hora, mientras el promedio empieza a bajar apenas salen los buses, y el
+  umbral cruzaba la latencia en cada bajada (laboratorio, 2026-12-03 en la noche).
+  Con las tres en el mismo p95, el umbral se sostiene en el pico de buses tanto
+  como la latencia.
 
 Por qué el factor GPS F multiplica solo el margen y no todo el umbral:
   F aprieta el umbral cuando el dato de transporte ya viene degradado. Aplicado
@@ -126,6 +132,7 @@ Dependencia: requests
 """
 import argparse
 import json
+import math
 import os
 import socket
 import struct
@@ -545,8 +552,9 @@ def calibrar(z, dry_run=False, force=False):
     vtr = historial(z, HOST_DATABUS, "active_trips", desde, hasta)
     reg.update({"item_latencia": ITEM_CALIB_LAT, "item_n": ITEM_CALIB_N, "delta_pct": CALIB_DELTA_PCT})
 
-    # active_trips promediado en la última hora, la misma ventana que el p95
-    # (y que load_ratio_1h, que usa el ciclo para rho)
+    # active_trips como p95 de la última hora, la misma estadística que la latencia
+    # y que load_ratio_1h, que usa el ciclo para rho (rango más cercano, como
+    # percentile() de Zabbix)
     vtr = vtr if vtr else []
     filas, j, i0 = [], 0, 0
     for minuto in sorted(set(lat) & set(lleg)):
@@ -556,7 +564,8 @@ def calibrar(z, dry_run=False, force=False):
         while i0 < j and vtr[i0][0] <= clock - 3600:
             i0 += 1
         ventana = [x[1] for x in vtr[i0:j]]
-        v = sum(ventana) / len(ventana) if ventana and clock - vtr[j - 1][0] <= MAX_AGE else None
+        v = (sorted(ventana)[max(0, math.ceil(0.95 * len(ventana)) - 1)]
+             if ventana and clock - vtr[j - 1][0] <= MAX_AGE else None)
         filas.append((lleg[minuto], v, latencia))
     reg["puntos"] = len(filas)
 

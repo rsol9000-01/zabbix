@@ -63,13 +63,19 @@ Why this script reads load_ratio_1h instead of calculating rho:
   this calculated item already applies {$LOAD_RATIO_CAP}. Recalculating it here
   would duplicate the definition and risk inconsistent results.
 
-Why rho is the 1 h average of active trips and not the current count:
+Why rho is the 1 h p95 of active trips and not the current count or the mean:
   the alert compares the 1 h p95 of latency against the threshold. With the
   current count, a bus that ends its trip lowers the threshold in the same
   minute while the p95 still carries an hour of measurements taken with that
   bus running (lab, 2026-12-03 16:16: three buses ended, the threshold fell
   from 347 to 328 ms with a flat p95 of 329 ms). The calibration uses the same
-  1 h average, so c and beta are measured on the same time scale.
+  1 h statistic, so c and beta are measured on the same time scale.
+  It is the p95 and not the mean because latency and N(t) are p95 too: the
+  latency p95 keeps the slow minutes of a bus peak until they leave the hour,
+  while the mean starts falling as soon as the buses leave, so the threshold
+  crossed the latency on every descent (lab, 2026-12-03 evening). With the
+  three on the same p95, the threshold holds the bus peak as long as the
+  latency does.
 
 Why the GPS factor F multiplies only the margin, not the whole threshold:
   F tightens the threshold when the transport data is already degraded. Applied
@@ -123,6 +129,7 @@ Dependency: requests
 """
 import argparse
 import json
+import math
 import os
 import socket
 import struct
@@ -540,8 +547,9 @@ def calibrar(z, dry_run=False, force=False):
     vtr = historial(z, HOST_DATABUS, "active_trips", desde, hasta)
     reg.update({"item_latencia": ITEM_CALIB_LAT, "item_n": ITEM_CALIB_N, "delta_pct": CALIB_DELTA_PCT})
 
-    # active_trips averaged over the last hour, the same window as the p95
-    # (and as load_ratio_1h, which the cycle uses for rho)
+    # active_trips as the p95 of the last hour, the same statistic as the latency
+    # and as load_ratio_1h, which the cycle uses for rho (nearest rank, like
+    # Zabbix percentile())
     vtr = vtr if vtr else []
     filas, j, i0 = [], 0, 0
     for minuto in sorted(set(lat) & set(lleg)):
@@ -551,7 +559,8 @@ def calibrar(z, dry_run=False, force=False):
         while i0 < j and vtr[i0][0] <= clock - 3600:
             i0 += 1
         ventana = [x[1] for x in vtr[i0:j]]
-        v = sum(ventana) / len(ventana) if ventana and clock - vtr[j - 1][0] <= MAX_AGE else None
+        v = (sorted(ventana)[max(0, math.ceil(0.95 * len(ventana)) - 1)]
+             if ventana and clock - vtr[j - 1][0] <= MAX_AGE else None)
         filas.append((lleg[minuto], v, latencia))
     reg["puntos"] = len(filas)
 
