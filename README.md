@@ -908,7 +908,7 @@ The three per-queue macros accept context: `{$CELERY.QUEUE.WARN:"realtime_engine
 | `{$GPS_COVERAGE_WARN_PCT}` | `85` | `simovilab-databus` | % of fresh GPS below which a warning fires. F_crit is released above it. |
 | `{$LATENCY_CRIT_MS}` | `200` | `simovilab-infobus` | L_api critical threshold: the non-functional requirement. MACDT never changes it. |
 | `{$LATENCY_MIN_MS}` | `91` | `simovilab-infobus` | T_warn floor (ms). |
-| `{$LATENCY_SLO_MS}` | `350` | `simovilab-infobus` | T_warn ceiling (ms). |
+| `{$LATENCY_SLO_MS}` | `400` | `simovilab-infobus` | T_warn ceiling (ms). |
 | `{$GPS_FACTOR}` | `0.7` | `simovilab-infobus` | Factor that tightens T_warn when GPS coverage is critical. |
 
 **Not used**
@@ -940,7 +940,7 @@ The three per-queue macros accept context: `{$CELERY.QUEUE.WARN:"realtime_engine
 | Disk I/O pressure is critical | `simovilab servidor y sistema operativo` | Tasks waiting for disk more than {$IO.PSI.CRIT} % of the time for 5 min. |
 | Disk space critical (/) | `simovilab servidor y sistema operativo` | Less than 10 % free on /. |
 | Memory utilization critical | `simovilab servidor y sistema operativo` | Memory in use (without reclaimable cache) > 90 % for 5 min. |
-| Feed GTFS-RT muy atrasado | `simovilab-databus` | The trip-updates feed is older than {$FEED_AGE_CRIT_S} s for 3 min. |
+| Feed GTFS-RT muy atrasado | `simovilab-databus` | The trip-updates feed is older than {$FEED_AGE_CRIT_S} s in 2 consecutive probe readings (one per minute). |
 | Capa D: feed GTFS-RT no alcanzable | `simovilab-databus` | The probe could not download the realtime feed. |
 | Capa D: sonda sin datos | `simovilab-databus` | 5 min without data from gtfs.probe. |
 | GTFS estático por vencer | `simovilab-databus` | {$MACDT.CAL.DIAS.WARN} days or less of calendar left. |
@@ -992,7 +992,7 @@ The three per-queue macros accept context: `{$CELERY.QUEUE.WARN:"realtime_engine
 | Memory utilization high | `simovilab servidor y sistema operativo` | Memory in use (without reclaimable cache) > 75 % for 5 min. |
 | Datos de memoria sin actualizar | `simovilab servidor y sistema operativo` | `/srv/zabbix-disco/meminfo` older than 5 min or unreadable (the CPU and pressure files come from the same timer). |
 | Contenedor {#NAME} se reinició | `simovilab servidor y sistema operativo` | Per container: it started less than {$CONTENEDOR.REINICIO.VENTANA} s ago. |
-| Feed GTFS-RT atrasado | `simovilab-databus` | The trip-updates feed is older than {$FEED_AGE_WARN_S} s for 3 min. |
+| Feed GTFS-RT atrasado | `simovilab-databus` | The trip-updates feed is older than {$FEED_AGE_WARN_S} s in 2 consecutive probe readings (one per minute). |
 | Cobertura GPS baja | `simovilab-databus` | During service hours, less than {$GPS_COVERAGE_WARN_PCT} % of vehicles with fresh GPS for 5 min. |
 | Completitud de predicciones baja | `simovilab-databus` | During service hours, completeness below {$TRIP_COMPLETENESS_WARN_PCT} % for 5 min. |
 | Sin viajes activos | `simovilab-databus` | During service hours, with scheduled trips, 3 min without trips in the feed. |

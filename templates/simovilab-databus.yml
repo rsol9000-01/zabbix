@@ -127,7 +127,7 @@ zabbix_export:
             key: 'gtfs.probe[{$MACDT.STALE_S}]'
           triggers:
             - uuid: efad2902e2af46d1be1ea9a77b235008
-              expression: 'min(/simovilab-databus/feed_age_s,3m)>{$FEED_AGE_WARN_S}'
+              expression: 'min(/simovilab-databus/feed_age_s,#2)>{$FEED_AGE_WARN_S}'
               name: 'Feed GTFS-RT atrasado'
               priority: WARNING
               description: 'Depende de las dos alertas de Capa D y de Feed GTFS-RT muy atrasado: si ya está activa la Alta, esta Advertencia no se abre.'
@@ -137,9 +137,9 @@ zabbix_export:
                 - name: 'Capa D: sonda sin datos'
                   expression: 'nodata(/simovilab-databus/gtfs.probe[{$MACDT.STALE_S}],5m)=1'
                 - name: 'Feed GTFS-RT muy atrasado'
-                  expression: 'min(/simovilab-databus/feed_age_s,3m)>{$FEED_AGE_CRIT_S}'
+                  expression: 'min(/simovilab-databus/feed_age_s,#2)>{$FEED_AGE_CRIT_S}'
             - uuid: 61525e6b5b024f529e155002e5bdaf0f
-              expression: 'min(/simovilab-databus/feed_age_s,3m)>{$FEED_AGE_CRIT_S}'
+              expression: 'min(/simovilab-databus/feed_age_s,#2)>{$FEED_AGE_CRIT_S}'
               name: 'Feed GTFS-RT muy atrasado'
               priority: HIGH
               description: 'Depende de las dos alertas de Capa D.'

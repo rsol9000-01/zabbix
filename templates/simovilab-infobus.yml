@@ -592,8 +592,8 @@ zabbix_export:
           value: '91'
           description: 'θ_min: piso del umbral (decisión 2026-11-05: bajar de 130 a 91). Confirmar con la latencia nocturna.'
         - macro: '{$LATENCY_SLO_MS}'
-          value: '350'
-          description: 'θ_max: techo del umbral, SLO del laboratorio. No se mueve.'
+          value: '400'
+          description: 'θ_max: techo del umbral, SLO del laboratorio (decisión 2026-12-04: subir de 350 a 400; con 350 el umbral quedaba recortado con 3 o más buses).'
         - macro: '{$Q_CRIT}'
           value: '150'
           description: ídem

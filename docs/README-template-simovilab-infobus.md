@@ -78,7 +78,7 @@ Override a macro on the host to keep the change after the next import: *Data col
 | `{$LATENCY_BASE_M_MS}` | `0` | m in T_base(t): ms per scheduled arrival in 5 h. With 0, T_base is constant. |
 | `{$LATENCY_BASE_MS}` | `160` | T_base seed. Used only when N(t) is missing or stale: days without service or a probe failure. On a day without service it is the idle threshold. It can be changed in operation as a host macro on srv-infobus; the loop reads it every cycle. |
 | `{$LATENCY_MIN_MS}` | `91` | T_warn floor (ms). |
-| `{$LATENCY_SLO_MS}` | `350` | T_warn ceiling (ms). |
+| `{$LATENCY_SLO_MS}` | `400` | T_warn ceiling (ms). |
 | `{$Q_CRIT}` | `150` | Not used yet (infobus Redis event queue). |
 | `{$Q_WARN}` | `80` | Not used yet (infobus Redis event queue). |
 | `{$LATENCY_CRIT_MS}` | `200` | L_api critical threshold: the non-functional requirement. MACDT never changes it. |

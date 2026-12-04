@@ -88,7 +88,7 @@ Los nombres de las alertas son los que muestra Zabbix.
 | --- | --- | --- | --- |
 | GTFS estático vencido | Desastre | El calendario del GTFS ya no tiene días vigentes. | — |
 | Sin viajes activos sostenido | Desastre | En horario de servicio y con viajes programados, 10 min sin ningún viaje en el feed. | Capa D: feed GTFS-RT no alcanzable, Capa D: sonda sin datos |
-| Feed GTFS-RT muy atrasado | Alta | El feed de predicciones tiene más de {$FEED_AGE_CRIT_S} s durante 3 min. | Capa D: feed GTFS-RT no alcanzable, Capa D: sonda sin datos |
+| Feed GTFS-RT muy atrasado | Alta | El feed de predicciones tiene más de {$FEED_AGE_CRIT_S} s en 2 lecturas seguidas de la sonda (una por minuto). | Capa D: feed GTFS-RT no alcanzable, Capa D: sonda sin datos |
 | Capa D: feed GTFS-RT no alcanzable | Alta | La sonda no pudo descargar el feed de tiempo real. | — |
 | Capa D: sonda sin datos | Alta | 5 min sin datos de gtfs.probe. | Server DOWN!!! |
 | GTFS estático por vencer | Alta | Quedan {$MACDT.CAL.DIAS.WARN} días o menos de calendario. | — |
@@ -98,7 +98,7 @@ Los nombres de las alertas son los que muestra Zabbix.
 | databus no publica el GTFS estático | Media | El feed.zip de databus no devuelve 200. | — |
 | SIMOVI no sirve el GTFS estático | Media | La descarga del gtfs.zip de la fuente no devuelve 200. | — |
 | Déficit de viajes | Media | En horario, faltan en el feed la mitad o más de los viajes programados durante 5 min. | Capa D: feed GTFS-RT no alcanzable, Capa D: sonda sin datos |
-| Feed GTFS-RT atrasado | Advertencia | El feed de predicciones tiene más de {$FEED_AGE_WARN_S} s durante 3 min. | Capa D: feed GTFS-RT no alcanzable, Capa D: sonda sin datos, Feed GTFS-RT muy atrasado |
+| Feed GTFS-RT atrasado | Advertencia | El feed de predicciones tiene más de {$FEED_AGE_WARN_S} s en 2 lecturas seguidas de la sonda (una por minuto). | Capa D: feed GTFS-RT no alcanzable, Capa D: sonda sin datos, Feed GTFS-RT muy atrasado |
 | Cobertura GPS baja | Advertencia | En horario, menos de {$GPS_COVERAGE_WARN_PCT} % de vehículos con GPS fresco durante 5 min. | Capa D: feed GTFS-RT no alcanzable, Capa D: sonda sin datos, Cobertura GPS crítica |
 | Completitud de predicciones baja | Advertencia | En horario, completitud menor a {$TRIP_COMPLETENESS_WARN_PCT} % durante 5 min. | Capa D: feed GTFS-RT no alcanzable, Capa D: sonda sin datos |, Completitud de predicciones crítica
 | Más viajes que el máximo programado | Información | Más viajes en el feed que el máximo del horario durante 5 min. Contexto, no falla: con atrasos o adelantos se solapan viajes. | Capa D: feed GTFS-RT no alcanzable, Capa D: sonda sin datos |

@@ -908,7 +908,7 @@ Las tres macros por cola aceptan contexto: `{$CELERY.QUEUE.WARN:"realtime_engine
 | `{$GPS_COVERAGE_WARN_PCT}` | `85` | `simovilab-databus` | % de GPS fresco bajo el que se avisa. Sobre este valor se libera F_crit. |
 | `{$LATENCY_CRIT_MS}` | `200` | `simovilab-infobus` | Umbral crítico de L_api: el requisito no funcional. MACDT no lo cambia. |
 | `{$LATENCY_MIN_MS}` | `91` | `simovilab-infobus` | Piso de T_warn (ms). |
-| `{$LATENCY_SLO_MS}` | `350` | `simovilab-infobus` | Techo de T_warn (ms). |
+| `{$LATENCY_SLO_MS}` | `400` | `simovilab-infobus` | Techo de T_warn (ms). |
 | `{$GPS_FACTOR}` | `0.7` | `simovilab-infobus` | Factor que endurece T_warn con cobertura GPS crítica. |
 
 **Sin uso**
@@ -940,7 +940,7 @@ Las tres macros por cola aceptan contexto: `{$CELERY.QUEUE.WARN:"realtime_engine
 | Disk I/O pressure is critical | `simovilab servidor y sistema operativo` | Procesos esperando disco más del {$IO.PSI.CRIT} % del tiempo durante 5 min. |
 | Disk space critical (/) | `simovilab servidor y sistema operativo` | Menos de 10 % libre en /. |
 | Memory utilization critical | `simovilab servidor y sistema operativo` | Memoria en uso (sin la caché que se puede liberar) > 90 % durante 5 min. |
-| Feed GTFS-RT muy atrasado | `simovilab-databus` | El feed de predicciones tiene más de {$FEED_AGE_CRIT_S} s durante 3 min. |
+| Feed GTFS-RT muy atrasado | `simovilab-databus` | El feed de predicciones tiene más de {$FEED_AGE_CRIT_S} s en 2 lecturas seguidas de la sonda (una por minuto). |
 | Capa D: feed GTFS-RT no alcanzable | `simovilab-databus` | La sonda no pudo descargar el feed de tiempo real. |
 | Capa D: sonda sin datos | `simovilab-databus` | 5 min sin datos de gtfs.probe. |
 | GTFS estático por vencer | `simovilab-databus` | Quedan {$MACDT.CAL.DIAS.WARN} días o menos de calendario. |
@@ -992,7 +992,7 @@ Las tres macros por cola aceptan contexto: `{$CELERY.QUEUE.WARN:"realtime_engine
 | Memory utilization high | `simovilab servidor y sistema operativo` | Memoria en uso (sin la caché que se puede liberar) > 75 % durante 5 min. |
 | Datos de memoria sin actualizar | `simovilab servidor y sistema operativo` | `/srv/zabbix-disco/meminfo` tiene más de 5 min o no se puede leer (los archivos de CPU y presión salen del mismo timer). |
 | Contenedor {#NAME} se reinició | `simovilab servidor y sistema operativo` | Por contenedor: arrancó hace menos de {$CONTENEDOR.REINICIO.VENTANA} s. |
-| Feed GTFS-RT atrasado | `simovilab-databus` | El feed de predicciones tiene más de {$FEED_AGE_WARN_S} s durante 3 min. |
+| Feed GTFS-RT atrasado | `simovilab-databus` | El feed de predicciones tiene más de {$FEED_AGE_WARN_S} s en 2 lecturas seguidas de la sonda (una por minuto). |
 | Cobertura GPS baja | `simovilab-databus` | En horario, menos de {$GPS_COVERAGE_WARN_PCT} % de vehículos con GPS fresco durante 5 min. |
 | Completitud de predicciones baja | `simovilab-databus` | En horario, completitud menor a {$TRIP_COMPLETENESS_WARN_PCT} % durante 5 min. |
 | Sin viajes activos | `simovilab-databus` | En horario y con viajes programados, 3 min sin viajes en el feed. |

@@ -105,7 +105,7 @@ text.cap{fill:#5b6b7c}
     <text class="m" x="834" y="190" font-size="10.5">T_base = b + m·N</text>
     <text class="m" x="834" y="208" font-size="10.5">+ F_crit × margen</text>
     <text class="m" x="834" y="226" font-size="10.5">margen = δ + β·ρ·T_base</text>
-    <text class="m" x="834" y="244" font-size="10.5">clamp 91 … 350 ms</text>
+    <text class="m" x="834" y="244" font-size="10.5">clamp 91 … 400 ms</text>
     <text class="m cap" x="834" y="270" font-size="10">F_crit 0,7: V_gps &lt; 70 %</text>
     <text class="m cap" x="834" y="284" font-size="10">3 ciclos, gate = 1</text>
     <text class="m cap" x="834" y="304" font-size="10">dato &gt; 180 s: se ignora</text>
