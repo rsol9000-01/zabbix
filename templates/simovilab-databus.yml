@@ -10,6 +10,17 @@ zabbix_export:
       groups:
         - name: Templates/Simovilab
       items:
+        - uuid: d791b34261844ac3b04998eed6b32b43
+          name: 'Viajes en curso (active_trips, n). Entrada de ρ'
+          type: DEPENDENT
+          key: active_trips
+          preprocessing:
+            - type: JSONPATH
+              parameters:
+                - $.v_trips
+              error_handler: DISCARD_VALUE
+          master_item:
+            key: 'gtfs.probe[{$MACDT.STALE_S}]'
         - uuid: b196dceecaa245f9bb02dfa2cc4b7b52
           name: 'GTFS estático publicado por databus'
           type: ZABBIX_ACTIVE
@@ -17,14 +28,6 @@ zabbix_export:
           delay: 5m
           history: 1d
           value_type: TEXT
-        - uuid: 9c1eb1b6e35244f692a33b9a9aaf84bd
-          name: 'databus: versión vigente del estático (raw)'
-          type: ZABBIX_ACTIVE
-          key: 'pgsql.custom.query["{$DB.SESSION}",,,,databus_static]'
-          delay: 5m
-          history: 1d
-          value_type: TEXT
-          description: 'Master item. Custom query agent2/pgsql-queries/databus_static.sql: feed_id, version date (lm_epoch), age (age_s) and display text (version_texto) of the static GTFS version that databus holds as current (is_current). The version date is the Last-Modified of the source saved at import time. Needs GRANT SELECT ON feed_feed TO zabbix_ro.'
         - uuid: 3d045ed757e3448383fd38c38131a93f
           name: 'databus: antigüedad del estático'
           type: DEPENDENT
@@ -35,65 +38,12 @@ zabbix_export:
           preprocessing:
             - type: JSONPATH
               parameters:
-                - '$..age_s.first()'
+                - $..age_s.first()
               error_handler: DISCARD_VALUE
             - type: MATCHES_REGEX
               parameters:
                 - '^-?[0-9]+(\.[0-9]+)?$'
               error_handler: DISCARD_VALUE
-          master_item:
-            key: 'pgsql.custom.query["{$DB.SESSION}",,,,databus_static]'
-        - uuid: b7db7517416e4d808e2b1fe3d92e9ae7
-          name: 'databus: desfase del estático frente a la fuente'
-          type: CALCULATED
-          key: static_feed_lag_s
-          delay: 5m
-          value_type: FLOAT
-          units: s
-          description: 'Version date published by SIMOVI minus version date held by databus. Both are the Last-Modified of SIMOVI: databus saves it at import time and the probe reads it from SIMOVI. Same version: exactly 0. Positive: SIMOVI published a newer version that databus has not imported; the value is how many seconds newer it is.'
-          params: 'last(//macdt.static_zip_lm) - last(//databus.static.lm)'
-          triggers:
-            - uuid: 5cbbc7f23c704a9d9eba788d67a7de4e
-              expression: 'min(/simovilab-databus/static_feed_lag_s,{$STATIC_FEED_LAG_WINDOW})>{$STATIC_FEED_LAG_WARN_S}'
-              name: 'El GTFS que publica databus está desactualizado'
-              priority: WARNING
-              dependencies:
-                - name: 'databus no publica el GTFS estático'
-                  expression: last(/simovilab-databus/databus.static.http)<>200
-                - name: 'SIMOVI no sirve el GTFS estático'
-                  expression: last(/simovilab-databus/macdt.static_zip_http)<>200
-        - uuid: 216d864c249b49729ccbd169556400cb
-          name: 'databus: fecha de la versión vigente del estático'
-          type: DEPENDENT
-          key: databus.static.lm
-          units: unixtime
-          description: 'Version date of the static GTFS that databus holds as current: feed_feed.http_last_modified, the Last-Modified of SIMOVI saved at import time.'
-          preprocessing:
-            - type: JSONPATH
-              parameters:
-                - '$..lm_epoch.first()'
-              error_handler: DISCARD_VALUE
-            - type: MATCHES_REGEX
-              parameters:
-                - '^[0-9]+$'
-              error_handler: DISCARD_VALUE
-          master_item:
-            key: 'pgsql.custom.query["{$DB.SESSION}",,,,databus_static]'
-        - uuid: 16c0ed60f2fa4e17b0fabd9db06da841
-          name: 'databus: versión vigente del estático (texto)'
-          type: DEPENDENT
-          key: databus.static.version_texto
-          history: 7d
-          value_type: CHAR
-          description: 'Version date and age in days of the static GTFS that databus holds as current, for example 2026-08-21 01:36 UTC · 91 días. Only for the dashboard.'
-          preprocessing:
-            - type: JSONPATH
-              parameters:
-                - '$..version_texto.first()'
-              error_handler: DISCARD_VALUE
-            - type: DISCARD_UNCHANGED_HEARTBEAT
-              parameters:
-                - 1h
           master_item:
             key: 'pgsql.custom.query["{$DB.SESSION}",,,,databus_static]'
         - uuid: 5cd27a5a2ccd4781bae8e48cd15921db
@@ -113,6 +63,23 @@ zabbix_export:
               name: 'databus no publica el GTFS estático'
               priority: AVERAGE
               description: 'El feed.zip que publica databus (/feed/schedule/feed.zip) no devolvió 200. Hoy databus no lo genera, así que esta alerta queda activa hasta que lo haga.'
+        - uuid: 216d864c249b49729ccbd169556400cb
+          name: 'databus: fecha de la versión vigente del estático'
+          type: DEPENDENT
+          key: databus.static.lm
+          units: unixtime
+          description: 'Version date of the static GTFS that databus holds as current: feed_feed.http_last_modified, the Last-Modified of SIMOVI saved at import time.'
+          preprocessing:
+            - type: JSONPATH
+              parameters:
+                - $..lm_epoch.first()
+              error_handler: DISCARD_VALUE
+            - type: MATCHES_REGEX
+              parameters:
+                - '^[0-9]+$'
+              error_handler: DISCARD_VALUE
+          master_item:
+            key: 'pgsql.custom.query["{$DB.SESSION}",,,,databus_static]'
         - uuid: d3c7378b4fb04a839608eacf51f16c29
           name: 'databus: lectura del estático correcta'
           type: DEPENDENT
@@ -124,15 +91,72 @@ zabbix_export:
               error_handler: DISCARD_VALUE
           master_item:
             key: databus.static
-        - uuid: 9c6a80ec3d2d47919e07417af235fffa
-          name: 'Completitud de predicciones (trip_completeness_pct)'
+        - uuid: 16c0ed60f2fa4e17b0fabd9db06da841
+          name: 'databus: versión vigente del estático (texto)'
           type: DEPENDENT
-          key: trip_completeness_pct
+          key: databus.static.version_texto
+          history: 7d
+          value_type: CHAR
+          description: 'Version date and age in days of the static GTFS that databus holds as current, for example 2026-08-21 01:36 UTC · 91 días. Only for the dashboard.'
+          preprocessing:
+            - type: JSONPATH
+              parameters:
+                - $..version_texto.first()
+              error_handler: DISCARD_VALUE
+            - type: DISCARD_UNCHANGED_HEARTBEAT
+              parameters:
+                - 1h
+          master_item:
+            key: 'pgsql.custom.query["{$DB.SESSION}",,,,databus_static]'
+        - uuid: 77455c60df804f9ab0a5a9bcecb36767
+          name: 'Edad del feed de predicciones (feed_age_s)'
+          type: DEPENDENT
+          key: feed_age_s
+          value_type: FLOAT
+          units: s
+          preprocessing:
+            - type: JSONPATH
+              parameters:
+                - $.feed_age_tu_s
+              error_handler: DISCARD_VALUE
+            - type: MATCHES_REGEX
+              parameters:
+                - '^-?[0-9]+(\.[0-9]+)?$'
+              error_handler: DISCARD_VALUE
+          master_item:
+            key: 'gtfs.probe[{$MACDT.STALE_S}]'
+          triggers:
+            - uuid: efad2902e2af46d1be1ea9a77b235008
+              expression: 'min(/simovilab-databus/feed_age_s,3m)>{$FEED_AGE_WARN_S}'
+              name: 'Feed GTFS-RT atrasado'
+              priority: WARNING
+              description: 'Depende de las dos alertas de Capa D y de Feed GTFS-RT muy atrasado: si ya está activa la Alta, esta Advertencia no se abre.'
+              dependencies:
+                - name: 'Capa D: feed GTFS-RT no alcanzable'
+                  expression: last(/simovilab-databus/gtfs.fetch_ok)=0
+                - name: 'Capa D: sonda sin datos'
+                  expression: 'nodata(/simovilab-databus/gtfs.probe[{$MACDT.STALE_S}],5m)=1'
+                - name: 'Feed GTFS-RT muy atrasado'
+                  expression: 'min(/simovilab-databus/feed_age_s,3m)>{$FEED_AGE_CRIT_S}'
+            - uuid: 61525e6b5b024f529e155002e5bdaf0f
+              expression: 'min(/simovilab-databus/feed_age_s,3m)>{$FEED_AGE_CRIT_S}'
+              name: 'Feed GTFS-RT muy atrasado'
+              priority: HIGH
+              description: 'Depende de las dos alertas de Capa D.'
+              dependencies:
+                - name: 'Capa D: feed GTFS-RT no alcanzable'
+                  expression: last(/simovilab-databus/gtfs.fetch_ok)=0
+                - name: 'Capa D: sonda sin datos'
+                  expression: 'nodata(/simovilab-databus/gtfs.probe[{$MACDT.STALE_S}],5m)=1'
+        - uuid: d9befc0de79f4b8c8805ceb46024d79c
+          name: 'Cobertura GPS (gps_coverage_pct). Entrada de k_gps'
+          type: DEPENDENT
+          key: gps_coverage_pct
           value_type: FLOAT
           preprocessing:
             - type: JSONPATH
               parameters:
-                - $.v_completeness_tu_pct
+                - $.v_gps_pct
               error_handler: DISCARD_VALUE
             - type: MATCHES_REGEX
               parameters:
@@ -190,46 +214,6 @@ zabbix_export:
               error_handler: DISCARD_VALUE
           master_item:
             key: 'gtfs.probe[{$MACDT.STALE_S}]'
-        - uuid: 77455c60df804f9ab0a5a9bcecb36767
-          name: 'Edad del feed de predicciones (feed_age_s)'
-          type: DEPENDENT
-          key: feed_age_s
-          value_type: FLOAT
-          units: s
-          preprocessing:
-            - type: JSONPATH
-              parameters:
-                - $.feed_age_tu_s
-              error_handler: DISCARD_VALUE
-            - type: MATCHES_REGEX
-              parameters:
-                - '^-?[0-9]+(\.[0-9]+)?$'
-              error_handler: DISCARD_VALUE
-          master_item:
-            key: 'gtfs.probe[{$MACDT.STALE_S}]'
-          triggers:
-            - uuid: efad2902e2af46d1be1ea9a77b235008
-              expression: 'min(/simovilab-databus/feed_age_s,3m)>{$FEED_AGE_WARN_S}'
-              name: 'Feed GTFS-RT atrasado'
-              priority: WARNING
-              description: 'Depende de las dos alertas de Capa D y de Feed GTFS-RT muy atrasado: si ya está activa la Alta, esta Advertencia no se abre.'
-              dependencies:
-                - name: 'Capa D: feed GTFS-RT no alcanzable'
-                  expression: last(/simovilab-databus/gtfs.fetch_ok)=0
-                - name: 'Capa D: sonda sin datos'
-                  expression: 'nodata(/simovilab-databus/gtfs.probe[{$MACDT.STALE_S}],5m)=1'
-                - name: 'Feed GTFS-RT muy atrasado'
-                  expression: 'min(/simovilab-databus/feed_age_s,3m)>{$FEED_AGE_CRIT_S}'
-            - uuid: 61525e6b5b024f529e155002e5bdaf0f
-              expression: 'min(/simovilab-databus/feed_age_s,3m)>{$FEED_AGE_CRIT_S}'
-              name: 'Feed GTFS-RT muy atrasado'
-              priority: HIGH
-              description: 'Depende de las dos alertas de Capa D.'
-              dependencies:
-                - name: 'Capa D: feed GTFS-RT no alcanzable'
-                  expression: last(/simovilab-databus/gtfs.fetch_ok)=0
-                - name: 'Capa D: sonda sin datos'
-                  expression: 'nodata(/simovilab-databus/gtfs.probe[{$MACDT.STALE_S}],5m)=1'
         - uuid: 477b4b369f6548ac87bfa2f27c363bb4
           name: 'Edad del feed de posiciones'
           type: DEPENDENT
@@ -375,22 +359,6 @@ zabbix_export:
               error_handler: DISCARD_VALUE
           master_item:
             key: 'gtfs.probe[{$MACDT.STALE_S}]'
-        - uuid: d9befc0de79f4b8c8805ceb46024d79c
-          name: 'Cobertura GPS (gps_coverage_pct). Entrada de k_gps'
-          type: DEPENDENT
-          key: gps_coverage_pct
-          value_type: FLOAT
-          preprocessing:
-            - type: JSONPATH
-              parameters:
-                - $.v_gps_pct
-              error_handler: DISCARD_VALUE
-            - type: MATCHES_REGEX
-              parameters:
-                - '^-?[0-9]+(\.[0-9]+)?$'
-              error_handler: DISCARD_VALUE
-          master_item:
-            key: 'gtfs.probe[{$MACDT.STALE_S}]'
         - uuid: 10b40d6e387d4ed0afe08e8449f7820a
           name: 'Vehículos sin timestamp'
           type: DEPENDENT
@@ -412,17 +380,6 @@ zabbix_export:
             - type: JSONPATH
               parameters:
                 - $.v_gps_viejos
-              error_handler: DISCARD_VALUE
-          master_item:
-            key: 'gtfs.probe[{$MACDT.STALE_S}]'
-        - uuid: d791b34261844ac3b04998eed6b32b43
-          name: 'Viajes en curso (active_trips, n). Entrada de ρ'
-          type: DEPENDENT
-          key: active_trips
-          preprocessing:
-            - type: JSONPATH
-              parameters:
-                - $.v_trips
               error_handler: DISCARD_VALUE
           master_item:
             key: 'gtfs.probe[{$MACDT.STALE_S}]'
@@ -449,6 +406,33 @@ zabbix_export:
               error_handler: DISCARD_VALUE
           master_item:
             key: 'gtfs.probe[{$MACDT.STALE_S}]'
+        - uuid: 3c718dea9ef54c0da00e46907d67634c
+          name: Schedule
+          type: DEPENDENT
+          key: in_service_window
+          description: '1 dentro de L–V 06:20–21:58, 0 fuera. Compuerta de toda la Capa D'
+          valuemap:
+            name: 'Horario operativo'
+          preprocessing:
+            - type: JSONPATH
+              parameters:
+                - $.gate_ventana
+              error_handler: DISCARD_VALUE
+          master_item:
+            key: macdt.window
+        - uuid: 49e205c62d414a1cb9ff1f465e6031d3
+          name: 'Calculo de p'
+          type: CALCULATED
+          key: load_ratio
+          value_type: FLOAT
+          params: 'min(last(//active_trips) / last(//max_concurrent_trips), {$LOAD_RATIO_CAP})'
+        - uuid: b1ecf484b49b4c5d93985086cb1250a8
+          name: 'ρ p95 de 1 h (para MACDT)'
+          type: CALCULATED
+          key: load_ratio_1h
+          value_type: FLOAT
+          params: 'min(percentile(//active_trips,1h,95) / last(//max_concurrent_trips), {$LOAD_RATIO_CAP})'
+          description: 'p95 de los viajes en curso de la última hora, dividido entre el máximo del horario. Es la ρ de la regla de MACDT: usa la misma estadística que la latencia (api_latency_p95_ms) y A(t) (infobus.api.llegadas_p95_1h), el p95 de 1 h. Así el umbral se queda en el nivel del pico de buses mientras ese pico siga dentro de la hora, igual que la latencia. load_ratio, instantánea, queda para R4.'
         - uuid: 97c60557f17e4d639c6fada7c1a4d675
           name: 'Calendar age'
           type: DEPENDENT
@@ -474,20 +458,6 @@ zabbix_export:
               expression: last(/simovilab-databus/macdt.cal_dias_vigencia)<=0
               name: 'GTFS estático vencido'
               priority: DISASTER
-        - uuid: 3c718dea9ef54c0da00e46907d67634c
-          name: Schedule
-          type: DEPENDENT
-          key: in_service_window
-          description: '1 dentro de L–V 06:20–21:58, 0 fuera. Compuerta de toda la Capa D'
-          valuemap:
-            name: 'Horario operativo'
-          preprocessing:
-            - type: JSONPATH
-              parameters:
-                - $.gate_ventana
-              error_handler: DISCARD_VALUE
-          master_item:
-            key: macdt.window
         - uuid: 4f1c0b9e8d2a4e6f9b3a7c5d1e2f8a60
           name: 'Horario de servicio (texto)'
           type: DEPENDENT
@@ -550,6 +520,23 @@ zabbix_export:
               error_handler: DISCARD_VALUE
           master_item:
             key: macdt.window
+        - uuid: 4e9dedd5b10645929bae7342618dc21d
+          name: 'SIMOVI: código HTTP del GTFS estático'
+          type: DEPENDENT
+          key: macdt.static_zip_http
+          preprocessing:
+            - type: JSONPATH
+              parameters:
+                - $.static_zip_http
+              error_handler: DISCARD_VALUE
+          master_item:
+            key: macdt.window
+          triggers:
+            - uuid: f2398441f5414df29633745f863e2f27
+              expression: last(/simovilab-databus/macdt.static_zip_http)<>200
+              name: 'SIMOVI no sirve el GTFS estático'
+              priority: AVERAGE
+              description: 'No se puede leer el GTFS estático desde SIMOVI: la descarga del gtfs.zip no devolvió 200 (o la conexión se cortó). Mientras tanto, la ventana de servicio y los viajes programados se calculan con la copia que publica databus (ítem "Horario leído del respaldo de databus" en 1), así que las alertas de transporte siguen activas. La versión y el desfase de SIMOVI (R7) quedan sin actualizar hasta que vuelva.'
         - uuid: 9ca1f4de8d2b4dbdb306a452295beb33
           name: 'SIMOVI: fecha de la versión del GTFS estático'
           type: DEPENDENT
@@ -584,37 +571,6 @@ zabbix_export:
                 - 1h
           master_item:
             key: macdt.window
-        - uuid: 4e9dedd5b10645929bae7342618dc21d
-          name: 'SIMOVI: código HTTP del GTFS estático'
-          type: DEPENDENT
-          key: macdt.static_zip_http
-          preprocessing:
-            - type: JSONPATH
-              parameters:
-                - $.static_zip_http
-              error_handler: DISCARD_VALUE
-          master_item:
-            key: macdt.window
-          triggers:
-            - uuid: f2398441f5414df29633745f863e2f27
-              expression: last(/simovilab-databus/macdt.static_zip_http)<>200
-              name: 'SIMOVI no sirve el GTFS estático'
-              priority: AVERAGE
-              description: 'No se puede leer el GTFS estático desde SIMOVI: la descarga del gtfs.zip no devolvió 200 (o la conexión se cortó). Mientras tanto, la ventana de servicio y los viajes programados se calculan con la copia que publica databus (ítem "Horario leído del respaldo de databus" en 1), así que las alertas de transporte siguen activas. La versión y el desfase de SIMOVI (R7) quedan sin actualizar hasta que vuelva.'
-        - uuid: 2a9a9603227e47c4be2543b6c01c5153
-          name: 'Horario leído del respaldo de databus'
-          type: DEPENDENT
-          key: macdt.window_respaldo
-          description: '1 si SIMOVI no respondió y la ventana de servicio se calculó con la copia del GTFS que publica databus (/feed/schedule/feed.zip); 0 si se leyó de SIMOVI. Lo explica la alerta "SIMOVI no sirve el GTFS estático".'
-          valuemap:
-            name: 'Fuente del horario'
-          preprocessing:
-            - type: JSONPATH
-              parameters:
-                - $.fuente_respaldo
-              error_handler: DISCARD_VALUE
-          master_item:
-            key: macdt.window
         - uuid: e046b49d630a4693af8e83d9a98cc03c
           name: 'Scheduled trips'
           type: DEPENDENT
@@ -623,22 +579,6 @@ zabbix_export:
             - type: JSONPATH
               parameters:
                 - $.s_t
-              error_handler: DISCARD_VALUE
-          master_item:
-            key: macdt.window
-        - uuid: 29c0d5c86bb940e1b4c928a2c8e7ee7e
-          name: 'Max trips'
-          type: DEPENDENT
-          key: max_concurrent_trips
-          value_type: FLOAT
-          preprocessing:
-            - type: JSONPATH
-              parameters:
-                - $.v_trips_max
-              error_handler: DISCARD_VALUE
-            - type: MATCHES_REGEX
-              parameters:
-                - '^-?[0-9]+(\.[0-9]+)?$'
               error_handler: DISCARD_VALUE
           master_item:
             key: macdt.window
@@ -664,19 +604,79 @@ zabbix_export:
               expression: last(/simovilab-databus/macdt.window_ok)=0
               name: 'Capa D: ventana operativa no derivable'
               priority: HIGH
-        - uuid: 49e205c62d414a1cb9ff1f465e6031d3
-          name: 'Calculo de p'
-          type: CALCULATED
-          key: load_ratio
+        - uuid: 2a9a9603227e47c4be2543b6c01c5153
+          name: 'Horario leído del respaldo de databus'
+          type: DEPENDENT
+          key: macdt.window_respaldo
+          description: '1 si SIMOVI no respondió y la ventana de servicio se calculó con la copia del GTFS que publica databus (/feed/schedule/feed.zip); 0 si se leyó de SIMOVI. Lo explica la alerta "SIMOVI no sirve el GTFS estático".'
+          valuemap:
+            name: 'Fuente del horario'
+          preprocessing:
+            - type: JSONPATH
+              parameters:
+                - $.fuente_respaldo
+              error_handler: DISCARD_VALUE
+          master_item:
+            key: macdt.window
+        - uuid: 29c0d5c86bb940e1b4c928a2c8e7ee7e
+          name: 'Max trips'
+          type: DEPENDENT
+          key: max_concurrent_trips
           value_type: FLOAT
-          params: 'min(last(//active_trips) / last(//max_concurrent_trips), {$LOAD_RATIO_CAP})'
-        - uuid: b1ecf484b49b4c5d93985086cb1250a8
-          name: 'ρ p95 de 1 h (para MACDT)'
+          preprocessing:
+            - type: JSONPATH
+              parameters:
+                - $.v_trips_max
+              error_handler: DISCARD_VALUE
+            - type: MATCHES_REGEX
+              parameters:
+                - '^-?[0-9]+(\.[0-9]+)?$'
+              error_handler: DISCARD_VALUE
+          master_item:
+            key: macdt.window
+        - uuid: 9c1eb1b6e35244f692a33b9a9aaf84bd
+          name: 'databus: versión vigente del estático (raw)'
+          type: ZABBIX_ACTIVE
+          key: 'pgsql.custom.query["{$DB.SESSION}",,,,databus_static]'
+          delay: 5m
+          history: 1d
+          value_type: TEXT
+          description: 'Master item. Custom query agent2/pgsql-queries/databus_static.sql: feed_id, version date (lm_epoch), age (age_s) and display text (version_texto) of the static GTFS version that databus holds as current (is_current). The version date is the Last-Modified of the source saved at import time. Needs GRANT SELECT ON feed_feed TO zabbix_ro.'
+        - uuid: b7db7517416e4d808e2b1fe3d92e9ae7
+          name: 'databus: desfase del estático frente a la fuente'
           type: CALCULATED
-          key: load_ratio_1h
+          key: static_feed_lag_s
+          delay: 5m
           value_type: FLOAT
-          params: 'min(percentile(//active_trips,1h,95) / last(//max_concurrent_trips), {$LOAD_RATIO_CAP})'
-          description: 'p95 de los viajes en curso de la última hora, dividido entre el máximo del horario. Es la ρ de la regla de MACDT: usa la misma estadística que la latencia (api_latency_p95_ms) y A(t) (infobus.api.llegadas_p95_1h), el p95 de 1 h. Así el umbral se queda en el nivel del pico de buses mientras ese pico siga dentro de la hora, igual que la latencia. load_ratio, instantánea, queda para R4.'
+          units: s
+          params: 'last(//macdt.static_zip_lm) - last(//databus.static.lm)'
+          description: 'Version date published by SIMOVI minus version date held by databus. Both are the Last-Modified of SIMOVI: databus saves it at import time and the probe reads it from SIMOVI. Same version: exactly 0. Positive: SIMOVI published a newer version that databus has not imported; the value is how many seconds newer it is.'
+          triggers:
+            - uuid: 5cbbc7f23c704a9d9eba788d67a7de4e
+              expression: 'min(/simovilab-databus/static_feed_lag_s,{$STATIC_FEED_LAG_WINDOW})>{$STATIC_FEED_LAG_WARN_S}'
+              name: 'El GTFS que publica databus está desactualizado'
+              priority: WARNING
+              dependencies:
+                - name: 'databus no publica el GTFS estático'
+                  expression: last(/simovilab-databus/databus.static.http)<>200
+                - name: 'SIMOVI no sirve el GTFS estático'
+                  expression: last(/simovilab-databus/macdt.static_zip_http)<>200
+        - uuid: 9c6a80ec3d2d47919e07417af235fffa
+          name: 'Completitud de predicciones (trip_completeness_pct)'
+          type: DEPENDENT
+          key: trip_completeness_pct
+          value_type: FLOAT
+          preprocessing:
+            - type: JSONPATH
+              parameters:
+                - $.v_completeness_tu_pct
+              error_handler: DISCARD_VALUE
+            - type: MATCHES_REGEX
+              parameters:
+                - '^-?[0-9]+(\.[0-9]+)?$'
+              error_handler: DISCARD_VALUE
+          master_item:
+            key: 'gtfs.probe[{$MACDT.STALE_S}]'
       macros:
         - macro: '{$CELERY.CONSUMERS.MIN:"celery"}'
           value: '0'
@@ -684,24 +684,6 @@ zabbix_export:
         - macro: '{$DB.SESSION}'
           value: databus
           description: 'Agent 2 session (simovilab-plugins.conf) and PostgreSQL database name used by the simovilab-database template linked to the same host.'
-        - macro: '{$MACDT.CAL.DIAS.WARN}'
-          value: '7'
-          description: 'Avisar una semana antes de que venza el calendario. Si se cambia, ajustar también el umbral amarillo/blanco (valor + 1) del widget «Días de vigencia del GTFS»'
-        - macro: '{$TRIP_COMPLETENESS_CRIT_PCT}'
-          value: '80'
-          description: '[ESP] 2.5'
-        - macro: '{$TRIP_COMPLETENESS_WARN_PCT}'
-          value: '90'
-          description: '[ESP] 2.5'
-        - macro: '{$LOAD_RATIO_CAP}'
-          value: '1.2'
-          description: 'Tope de ρ'
-        - macro: '{$MACDT.STALE_S}'
-          value: '60'
-          description: 'Segundos para contar como fresca la posición de un vehículo. La recibe la sonda gtfs.probe como --stale. Mantener alineada con TELEMETRY_GRACE_S de databus (60 s).'
-        - macro: '{$MACDT.TSFILL.WARN}'
-          value: '50'
-          description: 'SIMULADO. Calibrar en F6'
         - macro: '{$FEED_AGE_CRIT_S}'
           value: '70'
           description: 'Justo bajo los 75 s de RUN_FEED_HEALTH_MAX_AGE_SECONDS de infobus'
@@ -714,12 +696,30 @@ zabbix_export:
         - macro: '{$GPS_COVERAGE_WARN_PCT}'
           value: '85'
           description: '[ESP] 2.5, respaldado en Tóth et al.'
-        - macro: '{$STATIC_FEED_LAG_WINDOW}'
-          value: 25h
-          description: 'Tiempo máximo que databus puede servir una versión del GTFS estático más vieja que la de SIMOVI: 1 h para detectar el cambio (revisión horaria a los :30) + 24 h hasta la siguiente exportación diaria'
+        - macro: '{$LOAD_RATIO_CAP}'
+          value: '1.2'
+          description: 'Tope de ρ'
+        - macro: '{$MACDT.CAL.DIAS.WARN}'
+          value: '7'
+          description: 'Avisar una semana antes de que venza el calendario. Si se cambia, ajustar también el umbral amarillo/blanco (valor + 1) del widget «Días de vigencia del GTFS»'
+        - macro: '{$MACDT.STALE_S}'
+          value: '60'
+          description: 'Segundos para contar como fresca la posición de un vehículo. La recibe la sonda gtfs.probe como --stale. Mantener alineada con TELEMETRY_GRACE_S de databus (60 s).'
+        - macro: '{$MACDT.TSFILL.WARN}'
+          value: '50'
+          description: 'SIMULADO. Calibrar en F6'
         - macro: '{$STATIC_FEED_LAG_WARN_S}'
           value: '0'
           description: 'Desfase permitido (s) entre la fecha de versión de SIMOVI y la de databus. Las dos fechas son el mismo Last-Modified de SIMOVI, así que con la misma versión el desfase es 0 exacto: cualquier valor mayor es una versión nueva sin importar'
+        - macro: '{$STATIC_FEED_LAG_WINDOW}'
+          value: 25h
+          description: 'Tiempo máximo que databus puede servir una versión del GTFS estático más vieja que la de SIMOVI: 1 h para detectar el cambio (revisión horaria a los :30) + 24 h hasta la siguiente exportación diaria'
+        - macro: '{$TRIP_COMPLETENESS_CRIT_PCT}'
+          value: '80'
+          description: '[ESP] 2.5'
+        - macro: '{$TRIP_COMPLETENESS_WARN_PCT}'
+          value: '90'
+          description: '[ESP] 2.5'
       dashboards:
         - uuid: 5ac291617b3e41ff8ae2312552c02852
           name: 'Operación databus'
@@ -743,8 +743,41 @@ zabbix_export:
                         host: simovilab-databus
                         key: macdt.horario_texto
                 - type: item
-                  name: 'Huecos sin buses programados'
+                  name: 'Fuente del horario'
                   'y': '2'
+                  width: '72'
+                  height: '1'
+                  hide_header: 'YES'
+                  fields:
+                    - type: INTEGER
+                      name: decimal_places
+                      value: '0'
+                    - type: INTEGER
+                      name: decimal_size
+                      value: '25'
+                    - type: ITEM
+                      name: itemid.0
+                      value:
+                        host: simovilab-databus
+                        key: macdt.window_respaldo
+                    - type: INTEGER
+                      name: show.0
+                      value: '2'
+                    - type: STRING
+                      name: thresholds.0.color
+                      value: 81D4FA
+                    - type: STRING
+                      name: thresholds.0.threshold
+                      value: '0'
+                    - type: STRING
+                      name: thresholds.1.color
+                      value: F8BBD0
+                    - type: STRING
+                      name: thresholds.1.threshold
+                      value: '1'
+                - type: item
+                  name: 'Huecos sin buses programados'
+                  'y': '3'
                   width: '72'
                   fields:
                     - type: ITEM
@@ -754,9 +787,9 @@ zabbix_export:
                         key: macdt.huecos_texto
                 - type: itemhistory
                   name: 'Vehículos del feed: edad de la posición GPS (ahora − timestamp)'
-                  'y': '4'
+                  'y': '5'
                   width: '72'
-                  height: '4'
+                  height: '3'
                   fields:
                     - type: INTEGER
                       name: columns.0.display
@@ -884,6 +917,20 @@ zabbix_export:
                     - type: STRING
                       name: reference
                       value: RHOGR
+                - type: item
+                  name: 'GTFS estático publicado por SIMOVI (versión · días)'
+                  'y': '29'
+                  width: '36'
+                  height: '3'
+                  fields:
+                    - type: ITEM
+                      name: itemid.0
+                      value:
+                        host: simovilab-databus
+                        key: macdt.static_zip_version_texto
+                    - type: INTEGER
+                      name: value_size
+                      value: '30'
                 - type: item
                   name: 'Edad p95 del GPS'
                   x: '10'
@@ -1104,6 +1151,21 @@ zabbix_export:
                       name: reference
                       value: GPSGR
                 - type: item
+                  name: 'GTFS estático vigente en databus (versión · días)'
+                  x: '36'
+                  'y': '29'
+                  width: '36'
+                  height: '3'
+                  fields:
+                    - type: ITEM
+                      name: itemid.0
+                      value:
+                        host: simovilab-databus
+                        key: databus.static.version_texto
+                    - type: INTEGER
+                      name: value_size
+                      value: '30'
+                - type: item
                   name: 'Completitud predicciones %'
                   x: '40'
                   'y': '14'
@@ -1283,35 +1345,6 @@ zabbix_export:
                     - type: INTEGER
                       name: value_size
                       value: '25'
-                - type: item
-                  name: 'GTFS estático publicado por SIMOVI (versión · días)'
-                  'y': '29'
-                  width: '36'
-                  height: '3'
-                  fields:
-                    - type: ITEM
-                      name: itemid.0
-                      value:
-                        host: simovilab-databus
-                        key: macdt.static_zip_version_texto
-                    - type: INTEGER
-                      name: value_size
-                      value: '30'
-                - type: item
-                  name: 'GTFS estático vigente en databus (versión · días)'
-                  x: '36'
-                  'y': '29'
-                  width: '36'
-                  height: '3'
-                  fields:
-                    - type: ITEM
-                      name: itemid.0
-                      value:
-                        host: simovilab-databus
-                        key: databus.static.version_texto
-                    - type: INTEGER
-                      name: value_size
-                      value: '30'
       valuemaps:
         - uuid: 8fc61aefa69140aabc20f59cc5bf0025
           name: 'Estado feed GTFS-RT'
@@ -1320,6 +1353,13 @@ zabbix_export:
               newvalue: 'Feed no alcanzable'
             - value: '1'
               newvalue: OK
+        - uuid: 896c88917a6c46fe8a21037fe403b54d
+          name: 'Fuente del horario'
+          mappings:
+            - value: '0'
+              newvalue: 'Horario cargado desde simovi.org'
+            - value: '1'
+              newvalue: 'Horario cargado desde Databús'
         - uuid: 79712a27fe554205bb90c88dc789b55e
           name: 'Horario operativo'
           mappings:
@@ -1327,13 +1367,6 @@ zabbix_export:
               newvalue: 'Fuera de horario'
             - value: '1'
               newvalue: 'En horario'
-        - uuid: 896c88917a6c46fe8a21037fe403b54d
-          name: 'Fuente del horario'
-          mappings:
-            - value: '0'
-              newvalue: SIMOVI
-            - value: '1'
-              newvalue: 'Respaldo de databus'
   triggers:
     - uuid: 41456f19773a4ddfa4c4249d8d47bcf2
       expression: 'last(/simovilab-databus/in_service_window)=1 and max(/simovilab-databus/gps_coverage_pct,5m)<{$GPS_COVERAGE_WARN_PCT}'
