@@ -600,7 +600,21 @@ zabbix_export:
               expression: last(/simovilab-databus/macdt.static_zip_http)<>200
               name: 'SIMOVI no sirve el GTFS estático'
               priority: AVERAGE
-              description: 'La descarga del gtfs.zip de SIMOVI no devolvió 200 en el primer intento. Sin ese archivo, MACDT no puede derivar la ventana de servicio.'
+              description: 'No se puede leer el GTFS estático desde SIMOVI: la descarga del gtfs.zip no devolvió 200 (o la conexión se cortó). Mientras tanto, la ventana de servicio y los viajes programados se calculan con la copia que publica databus (ítem "Horario leído del respaldo de databus" en 1), así que las alertas de transporte siguen activas. La versión y el desfase de SIMOVI (R7) quedan sin actualizar hasta que vuelva.'
+        - uuid: 2a9a9603227e47c4be2543b6c01c5153
+          name: 'Horario leído del respaldo de databus'
+          type: DEPENDENT
+          key: macdt.window_respaldo
+          description: '1 si SIMOVI no respondió y la ventana de servicio se calculó con la copia del GTFS que publica databus (/feed/schedule/feed.zip); 0 si se leyó de SIMOVI. Lo explica la alerta "SIMOVI no sirve el GTFS estático".'
+          valuemap:
+            name: 'Fuente del horario'
+          preprocessing:
+            - type: JSONPATH
+              parameters:
+                - $.fuente_respaldo
+              error_handler: DISCARD_VALUE
+          master_item:
+            key: macdt.window
         - uuid: e046b49d630a4693af8e83d9a98cc03c
           name: 'Scheduled trips'
           type: DEPENDENT
@@ -1313,6 +1327,13 @@ zabbix_export:
               newvalue: 'Fuera de horario'
             - value: '1'
               newvalue: 'En horario'
+        - uuid: 896c88917a6c46fe8a21037fe403b54d
+          name: 'Fuente del horario'
+          mappings:
+            - value: '0'
+              newvalue: SIMOVI
+            - value: '1'
+              newvalue: 'Respaldo de databus'
   triggers:
     - uuid: 41456f19773a4ddfa4c4249d8d47bcf2
       expression: 'last(/simovilab-databus/in_service_window)=1 and max(/simovilab-databus/gps_coverage_pct,5m)<{$GPS_COVERAGE_WARN_PCT}'

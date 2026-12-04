@@ -240,6 +240,7 @@ def _now_degradado(error, http_estado):
     ahora = datetime.datetime.now()
     return {
         "window_ok": 0,
+        "fuente_respaldo": 0,
         "error": str(error)[:200],
         "static_zip_http": http_estado,
         "minuto": "%02d:%02d" % (ahora.hour, ahora.minute),
@@ -268,6 +269,10 @@ def main():
     ap.add_argument("--host-header", dest="host_header",
                     help="Host a enviar con --url; usar un valor que este en "
                          "ALLOWED_HOSTS de databus (evita el 400 DisallowedHost)")
+    ap.add_argument("--respaldo", metavar="URL",
+                    help="con --url: GTFS a usar si --url falla (p. ej. la copia de databus, "
+                         "http://orchestrator:8000/feed/schedule/feed.zip). static_zip_http sigue "
+                         "siendo el de --url, así la alerta de la fuente principal no se apaga")
     ap.add_argument("--timeout", type=float, default=20.0)
     ap.add_argument("--macros", action="store_true", help="solo macros de Zabbix")
     ap.add_argument("--now", action="store_true",
@@ -276,9 +281,28 @@ def main():
     a = ap.parse_args()
 
     http_estado, zip_age_s, zip_lm_epoch = None, None, None
+    respaldo, error_principal = 0, None
     try:
         if a.url:
-            cuerpo, http_estado, zip_age_s, zip_lm_epoch = _bajar(a.url, a.timeout, a.host_header)
+            # Con respaldo, la fuente principal tiene menos tiempo: las dos descargas
+            # deben caber en el timeout del ítem de Zabbix (30 s)
+            t_principal = min(a.timeout, 10.0) if a.respaldo else a.timeout
+            try:
+                cuerpo, http_estado, zip_age_s, zip_lm_epoch = _bajar(a.url, t_principal, a.host_header)
+            except Exception as e_principal:
+                import urllib.error
+                # Igual que sin respaldo: el código HTTP si lo hubo; null si la
+                # conexión se cortó (timeout, reset, DNS)
+                if isinstance(e_principal, urllib.error.HTTPError):
+                    http_estado = e_principal.code
+                if not a.respaldo:
+                    raise
+                # La fuente principal no responde: se usa la copia de respaldo para
+                # el horario. La versión (Last-Modified) no se toma del respaldo,
+                # porque describiría otra fuente y falsearía el desfase con databus.
+                error_principal = str(e_principal)[:200]
+                cuerpo, _, _, _ = _bajar(a.respaldo, a.timeout)
+                respaldo = 1
             import tempfile
             with tempfile.NamedTemporaryFile(suffix=".zip", delete=False) as fh:
                 fh.write(cuerpo)
@@ -320,6 +344,8 @@ def main():
         vig = s["vigencia"]
         print(json.dumps({
             "window_ok": 1,
+            "fuente_respaldo": respaldo,
+            "error_principal": error_principal,
             "static_zip_http": http_estado,
             "static_zip_age_s": zip_age_s,
             "static_zip_lm_epoch": zip_lm_epoch,
