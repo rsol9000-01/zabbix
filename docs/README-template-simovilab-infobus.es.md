@@ -77,16 +77,16 @@ Para que un cambio sobreviva a la siguiente importación, sobrescribir la macro 
 | `{$INFOBUS.T204.FACTOR}` | `2` | Veces la mediana diaria de la latencia 204 que dispara la alerta. |
 | `{$LATENCY_BASE_B_MS}` | `130` | b de T_base(t): costo fijo de la petición (ms). Lo escribe la calibración. |
 | `{$BETA}` | `0.35` | β: peso de los buses activos (ρ). β = c·V_max ÷ promedio de T_base con buses. |
-| `{$LATENCY_BASE_DELTA_MS}` | `0` | δ de T_base(t): margen, P95 de los residuos de la regresión. |
+| `{$LATENCY_BASE_DELTA_MS}` | `0` | δ de T_base(t): margen, percentil `MACDT_CALIB_DELTA_PCT` (99) de los residuos de la regresión. |
 | `{$GPS_FACTOR}` | `0.7` | Factor que endurece T_warn con cobertura GPS crítica. |
 | `{$LATENCY_BASE_M_MS}` | `0` | m de T_base(t): ms por cada hora de paso en 5 h. Con 0, T_base es constante. |
-| `{$LATENCY_BASE_MS}` | `160` | Semilla de T_base. Se usa solo si N(t) falta o está viejo: días sin servicio o falla de la sonda. En día sin servicio es el umbral de reposo. Se puede cambiar en operación como macro de host de srv-infobus; el bucle la lee en cada ciclo. |
+| `{$LATENCY_BASE_MS}` | `175` | Semilla de T_base. Se usa solo si N(t) falta o está viejo: días sin servicio o falla de la sonda. En día sin servicio es el umbral de reposo. Se puede cambiar en operación como macro de host de srv-infobus; el bucle la lee en cada ciclo. |
 | `{$LATENCY_MIN_MS}` | `91` | Piso de T_warn (ms). |
 | `{$LATENCY_SLO_MS}` | `400` | Techo de T_warn (ms). |
 | `{$Q_CRIT}` | `150` | Sin uso todavía (cola de eventos de Redis de infobus). |
 | `{$Q_WARN}` | `80` | Sin uso todavía (cola de eventos de Redis de infobus). |
 | `{$LATENCY_CRIT_MS}` | `200` | Umbral crítico de L_api: el requisito no funcional. MACDT no lo cambia. |
-| `{$LATENCY_WARN_MS}` | `160` | Umbral de advertencia de L_api. Lo sobrescribe el bucle MACDT cada minuto (macro de host). |
+| `{$LATENCY_WARN_MS}` | `175` | Umbral de advertencia de L_api. Lo sobrescribe el bucle MACDT cada minuto (macro de host). |
 | `{$LATENCY_WARN_WINDOW}` | `30m` | Tiempo que el p95 debe mantenerse sobre T_warn para la alerta alta "sostenido". |
 
 ## Dashboard

@@ -279,7 +279,7 @@ Si la interfaz no abre:
 3. Escribe el resultado en la macro de host `{$LATENCY_WARN_MS}` de Infobus-host.
 4. Envía su estado por trapper (`macdt.status`, `macdt.t_warn` y `macdt.t_base`).
 
-Mientras no hay calibración, `m = 0` y `δ = 0`, así que T_base vale `{$LATENCY_BASE_B_MS}` (130 ms). En un día sin servicio next-trips responde 204, así que no hay N(t) y T_base toma la semilla `{$LATENCY_BASE_MS}` (160 ms): es el umbral de reposo. La alerta *Latencia de día sin servicio sobre el umbral de MACDT (204)* compara contra él el p95 de la última hora de las respuestas 204. La calibración ajusta una regresión `latencia = b + m·N + c·V` con los datos de los últimos `MACDT_CALIB_WINDOW_D` días y escribe b, m, δ y β como macros de host.
+Mientras no hay calibración, `m = 0` y `δ = 0`, así que T_base vale `{$LATENCY_BASE_B_MS}` (130 ms). En un día sin servicio next-trips responde 204, así que no hay N(t) y T_base toma la semilla `{$LATENCY_BASE_MS}` (175 ms): es el umbral de reposo. La alerta *Latencia de día sin servicio sobre el umbral de MACDT (204)* compara contra él el p95 de la última hora de las respuestas 204. La calibración ajusta una regresión `latencia = b + m·N + c·V` con los datos de los últimos `MACDT_CALIB_WINDOW_D` días y escribe b, m, δ y β como macros de host.
 
 Antes de calibrar, revisar que los datos tengan suficiente variación de buses activos para medir su peso (c → β). `scripts/user_scripts/calibration_data_test.py` está montado en el contenedor como `/calibration_data_test.py`; solo lee de Zabbix y no escribe nada:
 
@@ -825,17 +825,17 @@ Para cambiar una macro sin perder el cambio en la siguiente importación de plan
 
 | Macro | Valor por defecto | Plantilla | Qué controla |
 | --- | --- | --- | --- |
-| `{$LATENCY_WARN_MS}` | `160` | `simovilab-infobus` | Umbral de advertencia de L_api. Lo sobrescribe el bucle MACDT cada minuto (macro de host). |
+| `{$LATENCY_WARN_MS}` | `175` | `simovilab-infobus` | Umbral de advertencia de L_api. Lo sobrescribe el bucle MACDT cada minuto (macro de host). |
 
 **Salen de la calibración (o de varios días de datos)**
 
 | Macro | Valor por defecto | Plantilla | Qué controla |
 | --- | --- | --- | --- |
 | `{$MACDT.TSFILL.WARN}` | `50` | `simovilab-databus` | % de vehículos con la hora del encabezado que se considera relleno. |
-| `{$LATENCY_BASE_MS}` | `160` | `simovilab-infobus` | Semilla de T_base. Se usa solo si N(t) falta o está viejo: días sin servicio o falla de la sonda. En día sin servicio es el umbral de reposo. Se puede cambiar en operación como macro de host de srv-infobus. |
+| `{$LATENCY_BASE_MS}` | `175` | `simovilab-infobus` | Semilla de T_base. Se usa solo si N(t) falta o está viejo: días sin servicio o falla de la sonda. En día sin servicio es el umbral de reposo. Se puede cambiar en operación como macro de host de srv-infobus. |
 | `{$LATENCY_BASE_B_MS}` | `130` | `simovilab-infobus` | b de T_base(t): costo fijo de la petición (ms). Lo escribe la calibración. |
 | `{$LATENCY_BASE_M_MS}` | `0` | `simovilab-infobus` | m de T_base(t): ms por cada hora de paso en 5 h. Con 0, T_base es constante. |
-| `{$LATENCY_BASE_DELTA_MS}` | `0` | `simovilab-infobus` | δ de T_base(t): margen, P95 de los residuos de la regresión. |
+| `{$LATENCY_BASE_DELTA_MS}` | `0` | `simovilab-infobus` | δ de T_base(t): margen, percentil `MACDT_CALIB_DELTA_PCT` (99) de los residuos de la regresión. |
 | `{$BETA}` | `0.35` | `simovilab-infobus` | β: peso de los buses activos (ρ). β = c·V_max ÷ promedio de T_base con buses. |
 
 **Revisar en cada instalación nueva**

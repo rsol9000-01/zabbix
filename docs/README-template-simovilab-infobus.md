@@ -73,16 +73,16 @@ Override a macro on the host to keep the change after the next import: *Data col
 | `{$INFOBUS.T204.FACTOR}` | `2` | Times the daily median 204 latency that fires the alert. |
 | `{$LATENCY_BASE_B_MS}` | `130` | b in T_base(t): fixed request cost (ms). Written by calibration. |
 | `{$BETA}` | `0.35` | β: weight of active buses (ρ). β = c·V_max ÷ mean T_base with buses. |
-| `{$LATENCY_BASE_DELTA_MS}` | `0` | δ in T_base(t): margin, P95 of the regression residuals. |
+| `{$LATENCY_BASE_DELTA_MS}` | `0` | δ in T_base(t): margin, percentile `MACDT_CALIB_DELTA_PCT` (99) of the regression residuals. |
 | `{$GPS_FACTOR}` | `0.7` | Factor that tightens T_warn when GPS coverage is critical. |
 | `{$LATENCY_BASE_M_MS}` | `0` | m in T_base(t): ms per scheduled arrival in 5 h. With 0, T_base is constant. |
-| `{$LATENCY_BASE_MS}` | `160` | T_base seed. Used only when N(t) is missing or stale: days without service or a probe failure. On a day without service it is the idle threshold. It can be changed in operation as a host macro on srv-infobus; the loop reads it every cycle. |
+| `{$LATENCY_BASE_MS}` | `175` | T_base seed. Used only when N(t) is missing or stale: days without service or a probe failure. On a day without service it is the idle threshold. It can be changed in operation as a host macro on srv-infobus; the loop reads it every cycle. |
 | `{$LATENCY_MIN_MS}` | `91` | T_warn floor (ms). |
 | `{$LATENCY_SLO_MS}` | `400` | T_warn ceiling (ms). |
 | `{$Q_CRIT}` | `150` | Not used yet (infobus Redis event queue). |
 | `{$Q_WARN}` | `80` | Not used yet (infobus Redis event queue). |
 | `{$LATENCY_CRIT_MS}` | `200` | L_api critical threshold: the non-functional requirement. MACDT never changes it. |
-| `{$LATENCY_WARN_MS}` | `160` | L_api warning threshold. Overwritten every minute by the MACDT loop (host macro). |
+| `{$LATENCY_WARN_MS}` | `175` | L_api warning threshold. Overwritten every minute by the MACDT loop (host macro). |
 | `{$LATENCY_WARN_WINDOW}` | `30m` | Time the p95 must stay above T_warn for the "sostenido" high alert. |
 
 ## Dashboard

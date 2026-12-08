@@ -279,7 +279,7 @@ If the frontend does not open:
 3. Writes the result to the `{$LATENCY_WARN_MS}` host macro on Infobus-host.
 4. Sends its status through trappers (`macdt.status`, `macdt.t_warn` and `macdt.t_base`).
 
-Until a calibration runs, `m = 0` and `δ = 0`, so T_base equals `{$LATENCY_BASE_B_MS}` (130 ms). On a day without service next-trips answers 204, so there is no N(t) and T_base takes the seed `{$LATENCY_BASE_MS}` (160 ms): it is the idle threshold. The alert *Latencia de día sin servicio sobre el umbral de MACDT (204)* compares the last-hour p95 of the 204 responses against it. Calibration fits the regression `latency = b + m·N + c·V` on the last `MACDT_CALIB_WINDOW_D` days of data and writes b, m, δ and β as host macros.
+Until a calibration runs, `m = 0` and `δ = 0`, so T_base equals `{$LATENCY_BASE_B_MS}` (130 ms). On a day without service next-trips answers 204, so there is no N(t) and T_base takes the seed `{$LATENCY_BASE_MS}` (175 ms): it is the idle threshold. The alert *Latencia de día sin servicio sobre el umbral de MACDT (204)* compares the last-hour p95 of the 204 responses against it. Calibration fits the regression `latency = b + m·N + c·V` on the last `MACDT_CALIB_WINDOW_D` days of data and writes b, m, δ and β as host macros.
 
 Before calibrating, check that the data has enough variation of active buses to measure their weight (c → β). `scripts/user_scripts/calibration_data_test.py` is mounted in the container at `/calibration_data_test.py`; it only reads from Zabbix and writes nothing:
 
@@ -825,17 +825,17 @@ To change a macro without losing the change on the next template import, overrid
 
 | Macro | Default | Template | What it controls |
 | --- | --- | --- | --- |
-| `{$LATENCY_WARN_MS}` | `160` | `simovilab-infobus` | L_api warning threshold. Overwritten every minute by the MACDT loop (host macro). |
+| `{$LATENCY_WARN_MS}` | `175` | `simovilab-infobus` | L_api warning threshold. Overwritten every minute by the MACDT loop (host macro). |
 
 **Set by calibration (or by several days of data)**
 
 | Macro | Default | Template | What it controls |
 | --- | --- | --- | --- |
 | `{$MACDT.TSFILL.WARN}` | `50` | `simovilab-databus` | % of vehicles carrying the header time that counts as filler. |
-| `{$LATENCY_BASE_MS}` | `160` | `simovilab-infobus` | T_base seed. Used only when N(t) is missing or stale: days without service or a probe failure. On a day without service it is the idle threshold. It can be changed in operation as a host macro on srv-infobus. |
+| `{$LATENCY_BASE_MS}` | `175` | `simovilab-infobus` | T_base seed. Used only when N(t) is missing or stale: days without service or a probe failure. On a day without service it is the idle threshold. It can be changed in operation as a host macro on srv-infobus. |
 | `{$LATENCY_BASE_B_MS}` | `130` | `simovilab-infobus` | b in T_base(t): fixed request cost (ms). Written by calibration. |
 | `{$LATENCY_BASE_M_MS}` | `0` | `simovilab-infobus` | m in T_base(t): ms per scheduled arrival in 5 h. With 0, T_base is constant. |
-| `{$LATENCY_BASE_DELTA_MS}` | `0` | `simovilab-infobus` | δ in T_base(t): margin, P95 of the regression residuals. |
+| `{$LATENCY_BASE_DELTA_MS}` | `0` | `simovilab-infobus` | δ in T_base(t): margin, percentile `MACDT_CALIB_DELTA_PCT` (99) of the regression residuals. |
 | `{$BETA}` | `0.35` | `simovilab-infobus` | β: weight of active buses (ρ). β = c·V_max ÷ mean T_base with buses. |
 
 **Review on every new installation**
