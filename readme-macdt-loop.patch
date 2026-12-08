@@ -1,0 +1,66 @@
+diff --git a/docs/README-macdt_loop.md b/docs/README-macdt_loop.md
+index 2209d19..df84212 100644
+--- a/docs/README-macdt_loop.md
++++ b/docs/README-macdt_loop.md
+@@ -28,7 +28,7 @@ Executor of the MACDT loop (F5). Every minute it reads the transit load from dat
+ ```mermaid
+ flowchart LR
+   subgraph ZBX["Zabbix (API)"]
+-    DB["Databus-host<br/>load_ratio (ρ) · gps_coverage_pct<br/>in_service_window · active_trips · max_concurrent_trips"]
++    DB["Databus-host<br/>load_ratio_1h (ρ) · gps_coverage_pct<br/>in_service_window · active_trips · max_concurrent_trips"]
+     IB["Infobus-host<br/>infobus.api.llegadas_p95_1h (N)"]
+     MAC["Template and host macros<br/>T_BASE · B · M · DELTA · BETA · F_CRIT…"]
+     OUT["{$LATENCY_WARN_MS}<br/>host macro"]
+@@ -89,6 +89,7 @@ docker exec macdt-loop python3 /macdt_loop.py --calibrate --force     # apply ev
+ | `MACDT_CALIB_MIN_R2` | `0.8` | Minimum R² to apply a calibration |
+ | `MACDT_CALIB_MIN_POINTS` | `300` | Minimum points to apply a calibration |
+ | `MACDT_CALIB_MAX_DRIFT` | `0.25` | Maximum change from the current line before holding it |
++| `MACDT_CALIB_DELTA_PCT` | `99` | Percentile of the residuals used as δ (50 to 100) |
+ | `ZBX_SERVER`, `ZBX_SERVER_PORT` | `zabbix-server-pgsql`, `10051` | Read for compatibility. Trappers are sent through the API, not through this port |
+ 
+ After changing `.env`, recreate the container:
+@@ -105,12 +106,12 @@ docker compose restart macdt-loop
+ 
+ #### 3. What one cycle does
+ 
+-1. Reads the last value and time of `load_ratio`, `gps_coverage_pct`, `in_service_window`, `active_trips`, `max_concurrent_trips` and `gtfs.fetch_ok` from Databus-host.
++1. Reads the last value and time of `load_ratio_1h`, `gps_coverage_pct`, `in_service_window`, `active_trips`, `max_concurrent_trips` and `gtfs.fetch_ok` from Databus-host.
+ 2. Reads the calculation macros from both templates. Host macros on Infobus-host override them.
+ 3. If ρ is missing or older than `MACDT_MAX_AGE`, marks the cycle as **degraded**: keeps the current threshold, sends `macdt.status = 0` and ends.
+ 4. If the service window is closed or V_gps is older than `MACDT_MAX_AGE`, ignores V_gps and resets the hysteresis.
+ 5. Computes the GPS factor F (see [GPS factor](#gps-factor)).
+-6. Reads N(t) (`infobus.api.llegadas_p95_1h`). If it is missing or stale, uses `{$LATENCY_BASE_MS}` as T_base; otherwise `T_base = b + m·N + δ`.
++6. Reads N(t) (`infobus.api.llegadas_p95_1h`). If it is missing or stale, uses `{$LATENCY_BASE_MS}` as T_base and δ = 0; otherwise `T_base = b + m·N` and δ = `{$LATENCY_BASE_DELTA_MS}`.
+ 7. Computes T_warn and clamps it between `{$LATENCY_MIN_MS}` and `{$LATENCY_SLO_MS}`.
+ 8. Writes `{$LATENCY_WARN_MS}` on Infobus-host (create, update or no change), saves the hysteresis state and sends the trappers.
+ 9. Appends the cycle to `history.jsonl` and prints one log line.
+@@ -131,8 +132,8 @@ It reads the same data as the calibration and writes nothing. It shows the point
+ The calibration fits `latency = b + m·N + c·V` over the last `MACDT_CALIB_WINDOW_D` days:
+ 
+ - `latency` = `api_latency_p95_ms`, `N` = `infobus.api.llegadas_p95_1h` (the same p95 that the alert compares and that the loop uses as N(t)), joined by minute.
+-- `V` = `active_trips` of databus, taken at or before each point and no older than `MACDT_MAX_AGE`.
+-- δ = p95 of the residuals (never below 0).
++- `V` = p95 of the last hour of `active_trips` of databus at each point, the same statistic as the latency and as `load_ratio_1h`. The latest value must be no older than `MACDT_MAX_AGE`.
++- δ = percentile `MACDT_CALIB_DELTA_PCT` (99 by default) of the residuals (never below 0).
+ - β = c × V_max ÷ mean T_base while buses are running. With no buses in the window, c cannot be measured and β is kept.
+ 
+ It applies the result only if it passes every guard:
+@@ -147,7 +148,7 @@ When applied (`macdt.calib = 1`), it writes `{$LATENCY_BASE_M_MS}`, `{$LATENCY_B
+ 
+ Until the first calibration, `m = 0` and `δ = 0`, so T_base equals `{$LATENCY_BASE_B_MS}` (130 ms).
+ 
+-On a day without service next-trips answers 204, so there is no N(t) and T_base takes the seed `{$LATENCY_BASE_MS}` (160 ms): it is the idle threshold. The alert *Latencia de día sin servicio sobre el umbral de MACDT (204)* compares the last-hour p95 of the 204 responses against it.
++On a day without service next-trips answers 204, so there is no N(t) and T_base takes the seed `{$LATENCY_BASE_MS}` (175 ms): it is the idle threshold. The alert *Latencia de día sin servicio sobre el umbral de MACDT (204)* compares the last-hour p95 of the 204 responses against it.
+ 
+ #### 5. Verify
+ 
+@@ -230,7 +231,8 @@ They live in the `macdt_state` volume and survive restarts.
+ | Decision | Reason |
+ | --- | --- |
+ | Host macro, not template macro | `zabbix-init` reimports templates with `updateExisting`. A template macro would go back to its seed on every redeployment |
+-| Reads `load_ratio` instead of computing ρ | That item already applies `{$LOAD_RATIO_CAP}`. Computing it again would duplicate the definition |
++| Reads `load_ratio_1h` instead of computing ρ | That item already applies `{$LOAD_RATIO_CAP}`. Computing it again would duplicate the definition |
++| ρ is the 1 h p95 of active trips | The alert compares the 1 h p95 of the latency, and N(t) is a 1 h p95 too. With the current count, the threshold fell as soon as a bus ended its trip, while the latency p95 still carried that hour of data |
+ | GPS factor only with the window open | With no buses, Zabbix keeps the last V_gps of the day. Using it would tighten the threshold at night |
+ | Freshness check | Writing a threshold from stale data is worse than not writing one |
+ | Persistence and hysteresis | Without them, one bad sample would tighten the threshold and the next would release it |
