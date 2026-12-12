@@ -23,8 +23,9 @@ flowchart LR
   P -- "warm-up (discarded)" --> TU0["trip_updates.pb"]
   P -- "measured" --> VP["vehicle_positions.pb"]
   P -- "measured" --> TU["trip_updates.pb"]
+  H["/tmp/simovilab-horario.json<br/>(saved by macdt.window)"] -- "--horario" --> P
   P -- "one JSON" --> M["Master item"]
-  M -- "JSONPath" --> D["Dependent items<br/>V_gps · V_trips · V_age · completeness"]
+  M -- "JSONPath" --> D["Dependent items<br/>V_gps · V_trips · V_age · completeness<br/>gate · S(t) for the same minute"]
 ```
 
 ## Usage
@@ -54,10 +55,10 @@ flowchart LR
 The line is in [`agent2/zabbix_agent2.conf`](../agent2/zabbix_agent2.conf):
 
 ```text
-UserParameter=gtfs.probe[*],/var/lib/zabbix/user_scripts/gtfsrt_probe.py --base http://orchestrator:8000/feed/realtime --stale $1
+UserParameter=gtfs.probe[*],/var/lib/zabbix/user_scripts/gtfsrt_probe.py --base http://orchestrator:8000/feed/realtime --stale $1 --horario /tmp/simovilab-horario.json
 ```
 
-`$1` takes the value of the `{$MACDT.STALE_S}` macro (default `60`). Restart the agent after changing this file. Changing the script needs no restart: the agent mounts `scripts/user_scripts/` from the repository read-only and runs the file on every check.
+`$1` takes the value of the `{$MACDT.STALE_S}` macro (default `60`). `--horario` must point to the same file that `macdt.window` writes with `--cache-horario` (see [gtfs_service_profile](README-gtfs_service_profile.md)); both items run in the same agent container. Restart the agent after changing this file. Changing the script needs no restart: the agent mounts `scripts/user_scripts/` from the repository read-only and runs the file on every check.
 
 #### 3. Test it by hand
 
@@ -85,7 +86,8 @@ With no vehicles in the feed, the percentages are `null`: the template discards 
 4. Classifies each vehicle by the age of its position: `fresco` (0 to `--stale` s), `viejo` (older, or in the future) or `sin_ts` (no timestamp).
 5. Marks each vehicle whose time is equal to or later than the feed header as possible filler by databus (see [Timestamp filler](#timestamp-filler)).
 6. Computes freshness, load, completeness and the vehicle table.
-7. Prints one JSON and exits with code `0`. If a download fails, it prints `fetch_ok = 0` with the error.
+7. With `--horario`, reads the day's schedule saved by `macdt.window`, takes the minute from its own clock and adds the service gate and the scheduled trips of that minute (`gate`, `s_t`). The file holds the whole day, so its age does not shift the result; if it is missing, unreadable or older than `--horario-max-edad`, it reports `horario_ok = 0` with `gate = 0` and `s_t = 0`.
+8. Prints one JSON and exits with code `0`. If a download fails, it prints `fetch_ok = 0` with the error (the schedule fields are still added).
 
 #### 5. Verify in Zabbix
 
@@ -103,6 +105,8 @@ With no vehicles in the feed, the percentages are `null`: the template discards 
 | `--timeout` | `10.0` | Timeout per request (s) |
 | `--no-warmup` | off | Do not discard the first request. Latencies then include opening the connection |
 | `--vp-file`, `--tu-file` | *(none)* | Read both feeds from files instead of the network. Both are required together |
+| `--horario` | *(none)* | Schedule file saved by `macdt.window` (`gtfs_service_profile.py --cache-horario`). Adds `gate`, `s_t`, `horario_ok` and `horario_edad_s`. Without it the probe works as before |
+| `--horario-max-edad` | `600` | Seconds after which the saved schedule is too old to use |
 
 ### Output
 
@@ -127,6 +131,11 @@ With no vehicles in the feed, the percentages are `null`: the template discards 
 | `vehiculos` | — | List per vehicle: id, trip, timestamp, age, state, position, time source and stops ahead |
 | `vehiculos_texto` | `gtfs.vehiculos_texto` | One-line summary for the dashboard |
 | `vehiculos_html` | `gtfs.vehiculos_html` | HTML table for the *Item history* widget |
+| `horario_ok` | `gtfs.horario_ok` | `1` if the saved schedule was read and is not older than `--horario-max-edad`, `0` if not (only with `--horario`) |
+| `horario_edad_s` | `gtfs.horario_edad_s` | Seconds since `macdt.window` saved the schedule. `null` if the file could not be read |
+| `gate` | `gtfs.gate` | `1` inside the service window on a service day, `0` outside or with `horario_ok = 0` |
+| `s_t` | `gtfs.s_t` | Trips scheduled for the probe's minute, S(t). `0` in a schedule gap, outside service hours or with `horario_ok = 0` |
+| `s_t_minuto` | — | Minute used (`HH:MM`, agent time zone) |
 
 ### Timestamp filler
 
@@ -162,6 +171,7 @@ Requirement: the databus server and the GPS devices must keep their clocks synch
 | `--stale 60` and not 90 | databus accepts telemetry for up to `TELEMETRY_GRACE_S = 60` s. With 90, monitoring would report better health than databus itself |
 | One session and a warm-up | Without them, the first download pays DNS and the TCP handshake and the two latencies are not comparable (measured: 848 ms versus 12 ms) |
 | Exit code always `0` | A failure is reported as `fetch_ok = 0`, so Zabbix stores it and can alert on it instead of marking the item unsupported |
+| Gate and S(t) in the probe (`--horario`) | `macdt.window` and the probe run at different seconds of each minute, so `in_service_window` and `macdt.s_t` can lag up to 1 min behind `active_trips`. With the gate measured by the probe, the alerts gated by service hours (trips, GPS coverage, completeness, timestamp filler) compare the same instant as their values, and the trip alerts do not open in the first seconds of a schedule gap |
 
 ## Documentation
 

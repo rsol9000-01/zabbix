@@ -8,7 +8,7 @@ Derives the MACDT operating parameters from the static GTFS (GTFS Schedule) inst
 
 The same script feeds two master items:
 
-- **`macdt.window`:** reads the GTFS from the official schedule source and reports the current minute (service window gate, S(t), V_trips_max, calendar validity).
+- **`macdt.window`:** reads the GTFS from the official schedule source and reports the current minute (service window gate, S(t), V_trips_max, calendar validity). With `--cache-horario` it also saves the day's schedule, minute by minute, for `gtfs.probe`.
 - **`databus.static`:** reads the GTFS that databus publishes, to check that it is served and how old it is.
 
 ## Overview
@@ -29,6 +29,8 @@ flowchart LR
   W1 --> D1["gate · S(t) · V_trips_max<br/>schedule · gaps · calendar days left"]
   W2 --> D2["HTTP code · age · read OK"]
   D1 --> R["ρ = V_trips ÷ V_trips_max<br/>(item load_ratio)"]
+  W1 -- "--cache-horario" --> C["/tmp/simovilab-horario.json"]
+  C -- "--horario" --> P["gtfs.probe<br/>gate · S(t) for its own minute"]
 ```
 
 ## Usage
@@ -61,11 +63,11 @@ flowchart LR
 The lines are in [`agent2/zabbix_agent2.conf`](../agent2/zabbix_agent2.conf):
 
 ```text
-UserParameter=macdt.window,/var/lib/zabbix/user_scripts/gtfs_service_profile.py --url https://feeds.simovi.org/bucr/schedule/gtfs.zip --now
+UserParameter=macdt.window,/var/lib/zabbix/user_scripts/gtfs_service_profile.py --url https://feeds.simovi.org/bucr/schedule/gtfs.zip --respaldo http://orchestrator:8000/feed/schedule/feed.zip --now --cache-horario /tmp/simovilab-horario.json
 UserParameter=databus.static,/var/lib/zabbix/user_scripts/gtfs_service_profile.py --url http://orchestrator:8000/feed/schedule/feed.zip --now
 ```
 
-Review both addresses on every new installation and restart the agent after changing them.
+Review both addresses on every new installation and restart the agent after changing them. Use `--cache-horario` only on `macdt.window`: `databus.static` reads another GTFS and must not overwrite the schedule file that `gtfs.probe` reads.
 
 #### 3. Test it by hand
 
@@ -98,10 +100,12 @@ docker run --rm --network databus_internal -v "$PWD/scripts/user_scripts":/s:ro 
 | `--zip` | — | Local GTFS ZIP file |
 | `--pg` | — | PostgreSQL DSN of databus (`feed_*` tables of the current feed) |
 | `--host-header` | *(none)* | `Host` header for `--url`. Must be a value in databus `ALLOWED_HOSTS` |
+| `--respaldo` | *(none)* | With `--url`: GTFS used if `--url` fails (for example the databus copy). `static_zip_http` stays the one of `--url`, so the source alert does not close |
 | `--timeout` | `20.0` | Download timeout (s) |
 | `--now` | off | Print only the current minute (mode used by Zabbix) |
 | `--macros` | off | Print only the values as Zabbix macros |
 | `--servicio` | busiest | `service_id` to use with `--now` and `--macros` |
+| `--cache-horario` | *(none)* | With `--now`: also save the day's schedule (service days, window and trips per minute) to this file for `gtfs.probe --horario`. Written atomically |
 
 ### Output with `--now`
 
@@ -122,6 +126,8 @@ docker run --rm --network databus_internal -v "$PWD/scripts/user_scripts":/s:ro 
 | `v_trips_max` | `max_concurrent_trips` | P99 of the scheduled concurrency: normalizer of ρ |
 | `hueco_cero_programado` | `macdt.hueco_programado` | `1` inside the window in a minute with no scheduled trips |
 | `dias_a_fin_vigencia` | `macdt.cal_dias_vigencia` | Days until the GTFS calendar `end_date` |
+| `fuente_respaldo` | `macdt.window_respaldo` | `1` if the schedule was read from `--respaldo` |
+| `cache_horario_ok` | — | `1` if the schedule file was saved, `0` if not, `null` without `--cache-horario` |
 
 `databus.static` uses `window_ok` and `static_zip_http` (items `databus.static.ok` and `databus.static.http`). Its `static_zip_age_s`, `static_zip_lm_epoch` and `static_zip_version_texto` are always `null`: the `feed.zip` of databus has no `Last-Modified` header. The version that databus holds is read from PostgreSQL instead (`agent2/pgsql-queries/databus_static.sql`, items `databus.static.lm`, `databus.static.age_s` and `databus.static.version_texto`).
 
@@ -147,6 +153,7 @@ Full JSON with one block per `service_id`: `dias`, `vigencia`, `ventana`, `viaje
 
 - If the calendar has no service days for the chosen service, `--now` and `--macros` assume Monday to Friday.
 - `--now` uses the agent clock and time zone (`TZ` of the container).
+- The `--cache-horario` file holds the whole day, not the current minute, so `gtfs.probe` can look up its own minute in it. It lives in `/tmp` of the agent container: after recreating the container it is missing until the next `macdt.window` run (1 min).
 - `--pg` reads times as `TIME` columns from databus, which do not accept values above 24:00.
 
 ## Documentation

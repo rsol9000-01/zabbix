@@ -25,7 +25,7 @@ zabbix_export:
           name: 'Compuerta de servicio (sonda)'
           type: DEPENDENT
           key: gtfs.gate
-          description: '1 dentro de la ventana de servicio y 0 fuera, evaluada por gtfs.probe en su propio minuto con el horario que guarda macdt.window (--cache-horario). Llega con la misma hora que active_trips, así las alertas de viajes comparan el mismo instante. Vale 0 si la sonda no tiene horario (gtfs.horario_ok=0).'
+          description: '1 dentro de la ventana de servicio y 0 fuera, evaluada por gtfs.probe en su propio minuto con el horario que guarda macdt.window (--cache-horario). Llega con la misma hora que active_trips, gps_coverage_pct y trip_completeness_pct, así las alertas de viajes, cobertura GPS, completitud y relleno de timestamps comparan el mismo instante. Vale 0 si la sonda no tiene horario (gtfs.horario_ok=0).'
           valuemap:
             name: 'Horario operativo'
           preprocessing:
@@ -51,7 +51,7 @@ zabbix_export:
           name: 'La sonda tiene el horario'
           type: DEPENDENT
           key: gtfs.horario_ok
-          description: '1 si la sonda leyó el horario guardado por macdt.window y no supera --horario-max-edad (600 s). Con 0, gtfs.gate y gtfs.s_t valen 0 y las alertas de viajes quedan en silencio.'
+          description: '1 si la sonda leyó el horario guardado por macdt.window y no supera --horario-max-edad (600 s). Con 0, gtfs.gate y gtfs.s_t valen 0 y las alertas de viajes, cobertura GPS, completitud y relleno de timestamps quedan en silencio.'
           preprocessing:
             - type: JSONPATH
               parameters:
@@ -1430,7 +1430,7 @@ zabbix_export:
               newvalue: 'En horario'
   triggers:
     - uuid: 41456f19773a4ddfa4c4249d8d47bcf2
-      expression: 'last(/simovilab-databus/in_service_window)=1 and max(/simovilab-databus/gps_coverage_pct,5m)<{$GPS_COVERAGE_WARN_PCT}'
+      expression: 'last(/simovilab-databus/gtfs.gate)=1 and max(/simovilab-databus/gps_coverage_pct,5m)<{$GPS_COVERAGE_WARN_PCT}'
       name: 'Cobertura GPS baja'
       priority: WARNING
       dependencies:
@@ -1439,9 +1439,9 @@ zabbix_export:
         - name: 'Capa D: sonda sin datos'
           expression: 'nodata(/simovilab-databus/gtfs.probe[{$MACDT.STALE_S}],5m)=1'
         - name: 'Cobertura GPS crítica'
-          expression: 'last(/simovilab-databus/in_service_window)=1 and max(/simovilab-databus/gps_coverage_pct,5m)<{$GPS_COVERAGE_CRIT_PCT}'
+          expression: 'last(/simovilab-databus/gtfs.gate)=1 and max(/simovilab-databus/gps_coverage_pct,5m)<{$GPS_COVERAGE_CRIT_PCT}'
     - uuid: c507ce1b741b49db9e3dc7c1be0917a5
-      expression: 'last(/simovilab-databus/in_service_window)=1 and max(/simovilab-databus/gps_coverage_pct,5m)<{$GPS_COVERAGE_CRIT_PCT}'
+      expression: 'last(/simovilab-databus/gtfs.gate)=1 and max(/simovilab-databus/gps_coverage_pct,5m)<{$GPS_COVERAGE_CRIT_PCT}'
       name: 'Cobertura GPS crítica'
       priority: HIGH
       dependencies:
@@ -1450,7 +1450,7 @@ zabbix_export:
         - name: 'Capa D: sonda sin datos'
           expression: 'nodata(/simovilab-databus/gtfs.probe[{$MACDT.STALE_S}],5m)=1'
     - uuid: c5d6bd8445e64a4b8265a39775f4d25b
-      expression: 'last(/simovilab-databus/in_service_window)=1 and max(/simovilab-databus/trip_completeness_pct,5m)<{$TRIP_COMPLETENESS_WARN_PCT}'
+      expression: 'last(/simovilab-databus/gtfs.gate)=1 and max(/simovilab-databus/trip_completeness_pct,5m)<{$TRIP_COMPLETENESS_WARN_PCT}'
       name: 'Completitud de predicciones baja'
       priority: WARNING
       dependencies:
@@ -1459,9 +1459,9 @@ zabbix_export:
         - name: 'Capa D: sonda sin datos'
           expression: 'nodata(/simovilab-databus/gtfs.probe[{$MACDT.STALE_S}],5m)=1'
         - name: 'Completitud de predicciones crítica'
-          expression: 'last(/simovilab-databus/in_service_window)=1 and max(/simovilab-databus/trip_completeness_pct,5m)<{$TRIP_COMPLETENESS_CRIT_PCT}'
+          expression: 'last(/simovilab-databus/gtfs.gate)=1 and max(/simovilab-databus/trip_completeness_pct,5m)<{$TRIP_COMPLETENESS_CRIT_PCT}'
     - uuid: 7d3e9a41c2b84f06a1e5d8c3b9f27a64
-      expression: 'last(/simovilab-databus/in_service_window)=1 and max(/simovilab-databus/trip_completeness_pct,5m)<{$TRIP_COMPLETENESS_CRIT_PCT}'
+      expression: 'last(/simovilab-databus/gtfs.gate)=1 and max(/simovilab-databus/trip_completeness_pct,5m)<{$TRIP_COMPLETENESS_CRIT_PCT}'
       name: 'Completitud de predicciones crítica'
       priority: HIGH
       dependencies:
@@ -1512,7 +1512,7 @@ zabbix_export:
       expression: 'max(/simovilab-databus/gtfs.horario_ok,5m)=0'
       name: 'Capa D: la sonda no tiene el horario'
       priority: WARNING
-      description: 'gtfs.probe no pudo leer el horario que guarda macdt.window, o tiene más de 600 s. Mientras dure, gtfs.gate y gtfs.s_t valen 0 y no se abren «Sin viajes activos» ni «Déficit de viajes». Revisar el ítem macdt.window (descarga del GTFS) y el archivo /tmp/simovilab-horario.json en el contenedor del agente.'
+      description: 'gtfs.probe no pudo leer el horario que guarda macdt.window, o tiene más de 600 s. Mientras dure, gtfs.gate y gtfs.s_t valen 0 y no se abren las alertas de viajes («Sin viajes activos», «Déficit de viajes») ni las de cobertura GPS, completitud de predicciones y relleno de timestamps. Revisar el ítem macdt.window (descarga del GTFS) y el archivo /tmp/simovilab-horario.json en el contenedor del agente.'
       dependencies:
         - name: 'Capa D: feed GTFS-RT no alcanzable'
           expression: last(/simovilab-databus/gtfs.fetch_ok)=0
@@ -1544,7 +1544,7 @@ zabbix_export:
         - name: 'Capa D: sonda sin datos'
           expression: 'nodata(/simovilab-databus/gtfs.probe[{$MACDT.STALE_S}],5m)=1'
     - uuid: 2d1de297a66e437ba61981c7e79f0b60
-      expression: 'last(/simovilab-databus/in_service_window)=1 and min(/simovilab-databus/gtfs.ts_igual_header_pct,10m)>{$MACDT.TSFILL.WARN}'
+      expression: 'last(/simovilab-databus/gtfs.gate)=1 and min(/simovilab-databus/gtfs.ts_igual_header_pct,10m)>{$MACDT.TSFILL.WARN}'
       name: 'Sospecha de relleno de timestamps'
       priority: WARNING
       dependencies:

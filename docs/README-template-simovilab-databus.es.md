@@ -4,7 +4,7 @@
 
 ![Static Badge](https://img.shields.io/badge/Zabbix-7.4-white?logo=zabbix) ![Static Badge](https://img.shields.io/badge/archivo-templates%2Fsimovilab-databus.yml-white)
 
-Capa de dominio de databus. Mide si los datos de transporte en tiempo real que publica databus están completos y frescos: feeds GTFS-RT (`vehicle_positions.pb`, `trip_updates.pb`), el GTFS estático, la ventana de servicio derivada del horario y la carga de flota ρ que alimenta el bucle MACDT. Las alertas solo se disparan en horario de servicio (`in_service_window = 1`), así que las noches y los días sin servicio no generan falsas alarmas.
+Capa de dominio de databus. Mide si los datos de transporte en tiempo real que publica databus están completos y frescos: feeds GTFS-RT (`vehicle_positions.pb`, `trip_updates.pb`), el GTFS estático, la ventana de servicio derivada del horario y la carga de flota ρ que alimenta el bucle MACDT. Las alertas solo se disparan en horario de servicio, así que las noches y los días sin servicio no generan falsas alarmas. Todas las alertas que dependen del horario de servicio ("sin viajes", "déficit", cobertura GPS, completitud de predicciones y relleno de timestamps) usan la compuerta de servicio y S(t) que la sonda evalúa en su propio minuto (`gtfs.gate`, `gtfs.s_t`), el mismo instante de los valores que comparan.
 
 ## Resumen
 
@@ -13,14 +13,14 @@ Capa de dominio de databus. Mide si los datos de transporte en tiempo real que p
 | **Archivo** | [`templates/simovilab-databus.yml`](../templates/simovilab-databus.yml) |
 | **Plantilla** | `simovilab-databus` |
 | **Se vincula a** | `srv-databus`, por `ROLE_DATABUS_TEMPLATE_*` (metadata de autoregistro `docker-autoreg databus`). También define `{$DB.SESSION} = databus`, que usa `simovilab-database` en el mismo host. |
-| **Contenido** | 43 ítems, 19 alertas, 14 macros |
+| **Contenido** | 49 ítems, 21 alertas, 17 macros |
 
 ## Requisitos
 
 | Requisito | Para qué | Dónde |
 | --- | --- | --- |
-| `gtfsrt_probe.py` (`gtfs.probe[{$MACDT.STALE_S}]`) | Maestro de todos los ítems `gtfs.*` | [README](README-gtfsrt_probe.md) |
-| `gtfs_service_profile.py` (`macdt.window`, `databus.static`) | Ventana de servicio y viajes programados según el GTFS de SIMOVI; GTFS estático que publica databus | [README](README-gtfs_service_profile.md) |
+| `gtfsrt_probe.py` (`gtfs.probe[{$MACDT.STALE_S}]`) | Maestro de todos los ítems `gtfs.*`. Con `--horario` también reporta `gtfs.gate` y `gtfs.s_t` de su propio minuto | [README](README-gtfsrt_probe.md) |
+| `gtfs_service_profile.py` (`macdt.window`, `databus.static`) | Ventana de servicio y viajes programados según el GTFS de SIMOVI; GTFS estático que publica databus. `macdt.window` además guarda el horario del día para la sonda (`--cache-horario /tmp/simovilab-horario.json`) | [README](README-gtfs_service_profile.md) |
 | Consulta propia `databus_static.sql` y `GRANT SELECT ON feed_feed TO zabbix_ro` | `databus.static.lm`, `databus.static.age_s` y `databus.static.version_texto`: el `feed.zip` de databus no trae el encabezado `Last-Modified`, así que la versión de su versión se lee de `feed_feed.http_last_modified` | `agent2/pgsql-queries/`, [guía de base de datos](README-template-simovilab-database.es.md) |
 | Agente en la red Docker de databus | Las sondas llaman a `http://orchestrator:8000` | `AGENT_DOCKER_NETWORK` en el `.env` del agente |
 | NTP en el servidor de databus | La sonda compara los timestamps de los vehículos con la hora actual | Host |
@@ -49,6 +49,8 @@ flowchart TD
   T14["Sospecha de relleno de timestamps<br/><i>Advertencia</i>"]
   T15["El GTFS que publica databus está desactualizado<br/><i>Advertencia</i>"]
   T16["Completitud de predicciones crítica<br/><i>Alta</i>"]
+  T17["Sin viajes activos (aviso)<br/><i>Información</i>"]
+  T18["Capa D: la sonda no tiene el horario<br/><i>Advertencia</i>"]
   T2 --> T9
   T2 --> T4
   T2 --> T10
@@ -78,6 +80,12 @@ flowchart TD
   T2 --> T16
   T3 --> T16
   T16 --> T10
+  T2 --> T17
+  T3 --> T17
+  T13 --> T17
+  T13 --> T6
+  T2 --> T18
+  T3 --> T18
 ```
 
 ## Alertas
@@ -87,7 +95,7 @@ Los nombres de las alertas son los que muestra Zabbix.
 | Alerta | Severidad | Se dispara cuando | La suprime |
 | --- | --- | --- | --- |
 | GTFS estático vencido | Desastre | El calendario del GTFS ya no tiene días vigentes. | — |
-| Sin viajes activos sostenido | Desastre | En horario de servicio y con viajes programados, 10 min sin ningún viaje en el feed. | Capa D: feed GTFS-RT no alcanzable, Capa D: sonda sin datos |
+| Sin viajes activos sostenido | Desastre | En horario de servicio y con viajes programados, {$SIN_VIAJES.DISASTER} (10 min) sin ningún viaje en el feed. Se cierra cuando empieza un viaje, al entrar a un hueco del horario o fuera de horario. | Capa D: feed GTFS-RT no alcanzable, Capa D: sonda sin datos |
 | Feed GTFS-RT muy atrasado | Alta | El feed de predicciones tiene más de {$FEED_AGE_CRIT_S} s en 2 lecturas seguidas de la sonda (una por minuto). | Capa D: feed GTFS-RT no alcanzable, Capa D: sonda sin datos |
 | Capa D: feed GTFS-RT no alcanzable | Alta | La sonda no pudo descargar el feed de tiempo real. | — |
 | Capa D: sonda sin datos | Alta | 5 min sin datos de gtfs.probe. | Server DOWN!!! |
@@ -97,13 +105,15 @@ Los nombres de las alertas son los que muestra Zabbix.
 | Completitud de predicciones crítica | Alta | En horario, completitud menor a {$TRIP_COMPLETENESS_CRIT_PCT} % durante 5 min. | Capa D: feed GTFS-RT no alcanzable, Capa D: sonda sin datos |
 | databus no publica el GTFS estático | Media | El feed.zip de databus no devuelve 200. | — |
 | SIMOVI no sirve el GTFS estático | Media | La descarga del gtfs.zip de la fuente no devuelve 200. | — |
-| Déficit de viajes | Media | En horario, faltan en el feed la mitad o más de los viajes programados durante 5 min. | Capa D: feed GTFS-RT no alcanzable, Capa D: sonda sin datos |
+| Déficit de viajes | Media | En horario, faltan en el feed la mitad o más de los viajes programados durante 5 min. Se cierra al entrar a un hueco del horario. | Capa D: feed GTFS-RT no alcanzable, Capa D: sonda sin datos, Sin viajes activos |
 | Feed GTFS-RT atrasado | Advertencia | El feed de predicciones tiene más de {$FEED_AGE_WARN_S} s en 2 lecturas seguidas de la sonda (una por minuto). | Capa D: feed GTFS-RT no alcanzable, Capa D: sonda sin datos, Feed GTFS-RT muy atrasado |
 | Cobertura GPS baja | Advertencia | En horario, menos de {$GPS_COVERAGE_WARN_PCT} % de vehículos con GPS fresco durante 5 min. | Capa D: feed GTFS-RT no alcanzable, Capa D: sonda sin datos, Cobertura GPS crítica |
-| Completitud de predicciones baja | Advertencia | En horario, completitud menor a {$TRIP_COMPLETENESS_WARN_PCT} % durante 5 min. | Capa D: feed GTFS-RT no alcanzable, Capa D: sonda sin datos |, Completitud de predicciones crítica
+| Completitud de predicciones baja | Advertencia | En horario, completitud menor a {$TRIP_COMPLETENESS_WARN_PCT} % durante 5 min. | Capa D: feed GTFS-RT no alcanzable, Capa D: sonda sin datos, Completitud de predicciones crítica |
 | Más viajes que el máximo programado | Información | Más viajes en el feed que el máximo del horario durante 5 min. Contexto, no falla: con atrasos o adelantos se solapan viajes. | Capa D: feed GTFS-RT no alcanzable, Capa D: sonda sin datos |
-| Sin viajes activos | Advertencia | En horario y con viajes programados, 3 min sin viajes en el feed. | Capa D: feed GTFS-RT no alcanzable, Capa D: sonda sin datos, Sin viajes activos sostenido |
-| Sospecha de relleno de timestamps | Advertencia | Dependiente | Capa D: feed GTFS-RT no alcanzable, Capa D: sonda sin datos |
+| Sin viajes activos (aviso) | Información | En horario y con viajes programados, {$SIN_VIAJES.AVISO} (3 min) sin viajes en el feed. Suele ser un bus que terminó su viaje antes de la hora del horario. Se cierra cuando empieza un viaje, al entrar a un hueco del horario o fuera de horario. | Capa D: feed GTFS-RT no alcanzable, Capa D: sonda sin datos, Sin viajes activos |
+| Sin viajes activos | Advertencia | En horario y con viajes programados, {$SIN_VIAJES.WARN} (5 min) sin viajes en el feed. Se cierra cuando empieza un viaje, al entrar a un hueco del horario o fuera de horario. | Capa D: feed GTFS-RT no alcanzable, Capa D: sonda sin datos, Sin viajes activos sostenido |
+| Capa D: la sonda no tiene el horario | Advertencia | Durante 5 min, gtfs.probe no puede usar el horario que guarda macdt.window (falta o tiene más de 600 s). Mientras tanto `gtfs.gate` y `gtfs.s_t` valen 0 y no se abren las alertas que dependen del horario de servicio. | Capa D: feed GTFS-RT no alcanzable, Capa D: sonda sin datos |
+| Sospecha de relleno de timestamps | Advertencia | En horario, más de {$MACDT.TSFILL.WARN} % de vehículos con la hora del encabezado durante 10 min. | Capa D: feed GTFS-RT no alcanzable, Capa D: sonda sin datos |
 | El GTFS que publica databus está desactualizado | Advertencia | SIMOVI publica una versión del GTFS estático más nueva que la que tiene databus (desfase mayor a {$STATIC_FEED_LAG_WARN_S} s) durante {$STATIC_FEED_LAG_WINDOW}. | databus no publica el GTFS estático, SIMOVI no sirve el GTFS estático |
 
 ## Macros
@@ -126,6 +136,9 @@ Para que un cambio sobreviva a la siguiente importación, sobrescribir la macro 
 | `{$GPS_COVERAGE_WARN_PCT}` | `85` | % de GPS fresco bajo el que se avisa. Sobre este valor se libera F_crit. |
 | `{$STATIC_FEED_LAG_WINDOW}` | `25h` | Tiempo máximo que databus puede servir un GTFS estático más viejo que el de SIMOVI (1 h para detectar el cambio + 24 h hasta la siguiente exportación). |
 | `{$STATIC_FEED_LAG_WARN_S}` | `0` | Desfase permitido (s) entre la fecha de versión de SIMOVI y la de databus. Las dos fechas son el mismo `Last-Modified` de SIMOVI, así que con la misma versión el desfase es 0 exacto. |
+| `{$SIN_VIAJES.AVISO}` | `3m` | Tiempo con viajes programados y ninguno en curso para "Sin viajes activos (aviso)" (Información). Debe ser menor que `{$SIN_VIAJES.WARN}`. |
+| `{$SIN_VIAJES.WARN}` | `5m` | Lo mismo, para "Sin viajes activos" (Advertencia). Debe estar entre `{$SIN_VIAJES.AVISO}` y `{$SIN_VIAJES.DISASTER}`. |
+| `{$SIN_VIAJES.DISASTER}` | `10m` | Lo mismo, para "Sin viajes activos sostenido" (Desastre). |
 
 ## Dashboard
 
@@ -134,7 +147,7 @@ Para que un cambio sobreviva a la siguiente importación, sobrescribir la macro 
 ## Ítems
 
 <details>
-<summary>43 ítems</summary>
+<summary>49 ítems</summary>
 
 | Nombre | Clave | Tipo | Unidades |
 | --- | --- | --- | --- |
@@ -165,6 +178,10 @@ Para que un cambio sobreviva a la siguiente importación, sobrescribir la macro 
 | Vehículos sin timestamp | `gtfs.v_gps_sin_ts` | Dependiente | — |
 | Vehículos con GPS viejo | `gtfs.v_gps_viejos` | Dependiente | — |
 | V_trips. Entrada de F_load y G_load | `active_trips` | Dependiente | — |
+| Compuerta de servicio (sonda) | `gtfs.gate` | Dependiente | — |
+| Viajes programados en el minuto (sonda) | `gtfs.s_t` | Dependiente | — |
+| La sonda tiene el horario | `gtfs.horario_ok` | Dependiente | — |
+| Edad del horario que usa la sonda | `gtfs.horario_edad_s` | Dependiente | s |
 | Viajes sin paradas por delante | `gtfs.v_trips_sin_paradas` | Dependiente | — |
 | Denominador real de V_gps | `gtfs.v_vehicles` | Dependiente | — |
 | Calendar age | `macdt.cal_dias_vigencia` | Dependiente | — |
@@ -180,7 +197,9 @@ Para que un cambio sobreviva a la siguiente importación, sobrescribir la macro 
 | Max trips | `max_concurrent_trips` | Dependiente | — |
 | macd-Maestro | `macdt.window` | Agente (activo) | — |
 | Raíz del árbol de la ventana | `macdt.window_ok` | Dependiente | — |
+| Horario leído del respaldo de databus | `macdt.window_respaldo` | Dependiente | — |
 | Calculo de p | `load_ratio` | Calculado | — |
+| ρ p95 de 1 h (para MACDT) | `load_ratio_1h` | Calculado | — |
 
 </details>
 
@@ -189,3 +208,4 @@ Para que un cambio sobreviva a la siguiente importación, sobrescribir la macro 
 - **ρ (`load_ratio`)** es `V_trips ÷ máximo de viajes programados`, con tope `{$LOAD_RATIO_CAP}`. El bucle MACDT lo lee cada minuto para adaptar el umbral de latencia de infobus.
 - **`{$MACDT.STALE_S}` debe coincidir con `TELEMETRY_GRACE_S` de databus** (60 s). Si difiere, V_gps cuenta vehículos como frescos o viejos con una regla distinta a la del propio databus.
 - **Relleno de timestamps:** databus rellena `vehicle.timestamp` con la hora del encabezado a propósito; la sonda lo cuenta como fresco solo si `vehicle.timestamp >= header.timestamp`. Ver [README-gtfsrt_probe](README-gtfsrt_probe.md).
+- **Compuerta de servicio medida por la sonda:** `macdt.window` y `gtfs.probe` corren una vez por minuto en segundos distintos, así que `in_service_window` y `macdt.s_t` pueden llegar hasta 1 min tarde respecto a `active_trips`. En los primeros segundos de un hueco del horario, las alertas de viajes podrían abrirse con el S(t) del minuto anterior, y al inicio y al final del día las demás alertas con compuerta podrían usar la compuerta del minuto anterior. Por eso `macdt.window` guarda el horario completo del día, minuto a minuto, en `/tmp/simovilab-horario.json`, y la sonda busca en él su propio minuto (`gtfs.gate`, `gtfs.s_t`). La edad del archivo no corre el resultado; con más de 600 s la sonda deja de usarlo y se abre "Capa D: la sonda no tiene el horario".
