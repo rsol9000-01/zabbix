@@ -285,6 +285,46 @@ def calcular(vp_bytes, tu_bytes, ahora, stale_s=60):
 
 
 # ---------------------------------------------------------------------------
+# Evaluar la compuerta de servicio y S(t) en el minuto de la propia sonda
+# ---------------------------------------------------------------------------
+DOW = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]
+
+
+def _compuerta(ruta, max_edad_s, ahora):
+    """Compuerta (1 dentro de la ventana de servicio, 0 fuera) y viajes programados en este minuto.
+
+    Lee el horario del día que guarda macdt.window (gtfs_service_profile.py
+    --cache-horario). El archivo tiene el día completo, minuto a minuto, así que su
+    edad no corre el resultado: el minuto sale del reloj de la sonda, el mismo
+    instante de active_trips. Mismas reglas que gtfs_service_profile.py --now.
+    Si el archivo falta, no se puede leer o es más viejo que max_edad_s, devuelve
+    horario_ok=0 con gate=0 y s_t=0: las alertas de "sin viajes" quedan en silencio
+    en vez de usar un horario viejo.
+    """
+    import datetime
+    out = {"horario_ok": 0, "horario_edad_s": None, "gate": 0, "s_t": 0}
+    try:
+        with open(ruta) as fh:
+            h = json.load(fh)
+        edad = round(ahora - h["generado_epoch"], 1)
+        out["horario_edad_s"] = edad
+        if edad > max_edad_s or edad < -60:
+            return out
+        dt = datetime.datetime.fromtimestamp(ahora)
+        m = dt.hour * 60 + dt.minute
+        dentro = DOW[dt.weekday()] in h["dias"] and h["inicio_min"] <= m <= h["fin_min"]
+        out.update({
+            "horario_ok": 1,
+            "gate": 1 if dentro else 0,
+            "s_t": h["programado_por_minuto"].get(str(m), 0) if dentro else 0,
+            "s_t_minuto": "%02d:%02d" % (dt.hour, dt.minute),
+        })
+    except Exception:
+        pass
+    return out
+
+
+# ---------------------------------------------------------------------------
 # Crear una sesión HTTP para reutilizar la conexión entre descargas
 # ---------------------------------------------------------------------------
 def _sesion(host_header=None):
@@ -324,6 +364,11 @@ def main():
                     help="no descartar la primera peticion (deja las latencias sin calentar)")
     ap.add_argument("--vp-file")
     ap.add_argument("--tu-file")
+    ap.add_argument("--horario", metavar="RUTA",
+                    help="horario guardado por macdt.window (gtfs_service_profile.py --cache-horario); "
+                         "agrega gate, s_t y horario_ok evaluados en el minuto de la propia sonda")
+    ap.add_argument("--horario-max-edad", dest="horario_max_edad", type=float, default=600,
+                    help="segundos a partir de los cuales el horario guardado es demasiado viejo (600 por defecto)")
     a = ap.parse_args()
     try:
         if a.vp_file and a.tu_file:
@@ -350,6 +395,11 @@ def main():
         # Reportar el fallo de descarga como una métrica de disponibilidad
         # -------------------------------------------------------------------
         out = {"fetch_ok": 0, "error": str(e)[:200], "ts_sonda": int(time.time())}
+    # -----------------------------------------------------------------------
+    # Agregar la compuerta de servicio y S(t) de este mismo instante
+    # -----------------------------------------------------------------------
+    if a.horario:
+        out.update(_compuerta(a.horario, a.horario_max_edad, time.time()))
     print(json.dumps(out))
     sys.exit(0)
 

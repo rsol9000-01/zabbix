@@ -21,6 +21,58 @@ zabbix_export:
               error_handler: DISCARD_VALUE
           master_item:
             key: 'gtfs.probe[{$MACDT.STALE_S}]'
+        - uuid: 052d849dc59c496aa51b60b655f4a7e4
+          name: 'Compuerta de servicio (sonda)'
+          type: DEPENDENT
+          key: gtfs.gate
+          description: '1 dentro de la ventana de servicio y 0 fuera, evaluada por gtfs.probe en su propio minuto con el horario que guarda macdt.window (--cache-horario). Llega con la misma hora que active_trips, así las alertas de viajes comparan el mismo instante. Vale 0 si la sonda no tiene horario (gtfs.horario_ok=0).'
+          valuemap:
+            name: 'Horario operativo'
+          preprocessing:
+            - type: JSONPATH
+              parameters:
+                - $.gate
+              error_handler: DISCARD_VALUE
+          master_item:
+            key: 'gtfs.probe[{$MACDT.STALE_S}]'
+        - uuid: 1532e502dec84035b41ef1e343003201
+          name: 'Viajes programados en el minuto (sonda)'
+          type: DEPENDENT
+          key: gtfs.s_t
+          description: 'S(t) del minuto de la sonda: viajes programados en el horario en ese minuto (0 en los huecos y fuera de horario). Mismo cálculo que macdt.s_t, pero con la hora de active_trips.'
+          preprocessing:
+            - type: JSONPATH
+              parameters:
+                - $.s_t
+              error_handler: DISCARD_VALUE
+          master_item:
+            key: 'gtfs.probe[{$MACDT.STALE_S}]'
+        - uuid: 8cb68ade2adb42a9b01e3be3c0d00a7e
+          name: 'La sonda tiene el horario'
+          type: DEPENDENT
+          key: gtfs.horario_ok
+          description: '1 si la sonda leyó el horario guardado por macdt.window y no supera --horario-max-edad (600 s). Con 0, gtfs.gate y gtfs.s_t valen 0 y las alertas de viajes quedan en silencio.'
+          preprocessing:
+            - type: JSONPATH
+              parameters:
+                - $.horario_ok
+              error_handler: DISCARD_VALUE
+          master_item:
+            key: 'gtfs.probe[{$MACDT.STALE_S}]'
+        - uuid: fd6304d4843c4b26a0ed46819736954e
+          name: 'Edad del horario que usa la sonda'
+          type: DEPENDENT
+          key: gtfs.horario_edad_s
+          value_type: FLOAT
+          units: s
+          description: 'Segundos desde que macdt.window guardó el horario. Normalmente menos de 60 s; la edad no corre el resultado porque el archivo tiene el día completo.'
+          preprocessing:
+            - type: JSONPATH
+              parameters:
+                - $.horario_edad_s
+              error_handler: DISCARD_VALUE
+          master_item:
+            key: 'gtfs.probe[{$MACDT.STALE_S}]'
         - uuid: b196dceecaa245f9bb02dfa2cc4b7b52
           name: 'GTFS estático publicado por databus'
           type: ZABBIX_ACTIVE
@@ -708,6 +760,15 @@ zabbix_export:
         - macro: '{$MACDT.TSFILL.WARN}'
           value: '50'
           description: 'SIMULADO. Calibrar en F6'
+        - macro: '{$SIN_VIAJES.AVISO}'
+          value: 3m
+          description: 'Tiempo con viajes programados y ninguno en curso para abrir el aviso (Info) «Sin viajes activos (aviso)». Cubre el caso normal de un bus que termina su viaje antes de la hora del horario. Debe ser menor que {$SIN_VIAJES.WARN}.'
+        - macro: '{$SIN_VIAJES.DISASTER}'
+          value: 10m
+          description: 'Tiempo con viajes programados y ninguno en curso para abrir «Sin viajes activos sostenido» (Disaster). Debe ser mayor que {$SIN_VIAJES.WARN}.'
+        - macro: '{$SIN_VIAJES.WARN}'
+          value: 5m
+          description: 'Tiempo con viajes programados y ninguno en curso para abrir «Sin viajes activos» (Warning). Debe estar entre {$SIN_VIAJES.AVISO} y {$SIN_VIAJES.DISASTER}.'
         - macro: '{$STATIC_FEED_LAG_WARN_S}'
           value: '0'
           description: 'Desfase permitido (s) entre la fecha de versión de SIMOVI y la de databus. Las dos fechas son el mismo Last-Modified de SIMOVI, así que con la misma versión el desfase es 0 exacto: cualquier valor mayor es una versión nueva sin importar'
@@ -1409,9 +1470,9 @@ zabbix_export:
         - name: 'Capa D: sonda sin datos'
           expression: 'nodata(/simovilab-databus/gtfs.probe[{$MACDT.STALE_S}],5m)=1'
     - uuid: abdaec51aaf5480e8f43d9a54715f9ad
-      expression: 'last(/simovilab-databus/in_service_window)=1 and min(/simovilab-databus/macdt.s_t,5m)>=2 and (min(/simovilab-databus/macdt.s_t,5m)-max(/simovilab-databus/active_trips,5m))>=min(/simovilab-databus/macdt.s_t,5m)/2'
+      expression: 'last(/simovilab-databus/gtfs.gate)=1 and min(/simovilab-databus/gtfs.s_t,5m)>=2 and (min(/simovilab-databus/gtfs.s_t,5m)-max(/simovilab-databus/active_trips,5m))>=min(/simovilab-databus/gtfs.s_t,5m)/2'
       recovery_mode: RECOVERY_EXPRESSION
-      recovery_expression: 'last(/simovilab-databus/active_trips)*2>last(/simovilab-databus/macdt.s_t) or last(/simovilab-databus/in_service_window)=0'
+      recovery_expression: 'last(/simovilab-databus/active_trips)*2>last(/simovilab-databus/gtfs.s_t) or last(/simovilab-databus/gtfs.gate)=0 or last(/simovilab-databus/gtfs.s_t)=0'
       name: 'Déficit de viajes'
       priority: AVERAGE
       dependencies:
@@ -1420,8 +1481,8 @@ zabbix_export:
         - name: 'Capa D: sonda sin datos'
           expression: 'nodata(/simovilab-databus/gtfs.probe[{$MACDT.STALE_S}],5m)=1'
         - name: 'Sin viajes activos'
-          expression: 'last(/simovilab-databus/in_service_window)=1 and min(/simovilab-databus/macdt.s_t,3m)>=1 and max(/simovilab-databus/active_trips,3m)=0'
-          recovery_expression: 'last(/simovilab-databus/active_trips)>=1 or last(/simovilab-databus/in_service_window)=0'
+          expression: 'last(/simovilab-databus/gtfs.gate)=1 and min(/simovilab-databus/gtfs.s_t,{$SIN_VIAJES.WARN})>=1 and max(/simovilab-databus/active_trips,{$SIN_VIAJES.WARN})=0'
+          recovery_expression: 'last(/simovilab-databus/active_trips)>=1 or last(/simovilab-databus/gtfs.gate)=0 or last(/simovilab-databus/gtfs.s_t)=0'
     - uuid: c55d8ed4f8e046c2843159fa995ca3eb
       expression: 'min(/simovilab-databus/active_trips,5m)>last(/simovilab-databus/max_concurrent_trips)'
       name: 'Más viajes que el máximo programado'
@@ -1432,10 +1493,35 @@ zabbix_export:
           expression: last(/simovilab-databus/gtfs.fetch_ok)=0
         - name: 'Capa D: sonda sin datos'
           expression: 'nodata(/simovilab-databus/gtfs.probe[{$MACDT.STALE_S}],5m)=1'
-    - uuid: 2982be5f6b4044bb8514e2c5c9997e54
-      expression: 'last(/simovilab-databus/in_service_window)=1 and min(/simovilab-databus/macdt.s_t,3m)>=1 and max(/simovilab-databus/active_trips,3m)=0'
+    - uuid: b6b956115ba04ce99903294afbf0f31e
+      expression: 'last(/simovilab-databus/gtfs.gate)=1 and min(/simovilab-databus/gtfs.s_t,{$SIN_VIAJES.AVISO})>=1 and max(/simovilab-databus/active_trips,{$SIN_VIAJES.AVISO})=0'
       recovery_mode: RECOVERY_EXPRESSION
-      recovery_expression: 'last(/simovilab-databus/active_trips)>=1 or last(/simovilab-databus/in_service_window)=0'
+      recovery_expression: 'last(/simovilab-databus/active_trips)>=1 or last(/simovilab-databus/gtfs.gate)=0 or last(/simovilab-databus/gtfs.s_t)=0'
+      name: 'Sin viajes activos (aviso)'
+      priority: INFO
+      description: 'Hay viajes programados y ningún bus en viaje durante {$SIN_VIAJES.AVISO}. Suele ser un bus que terminó su viaje antes de la hora del horario; si sigue, escala a Warning y a Disaster. La compuerta y S(t) los evalúa la sonda en su propio minuto (gtfs.gate, gtfs.s_t), así no se abre dentro de un hueco; se cierra al empezar un viaje, al entrar a un hueco o al salir de horario.'
+      dependencies:
+        - name: 'Capa D: feed GTFS-RT no alcanzable'
+          expression: last(/simovilab-databus/gtfs.fetch_ok)=0
+        - name: 'Capa D: sonda sin datos'
+          expression: 'nodata(/simovilab-databus/gtfs.probe[{$MACDT.STALE_S}],5m)=1'
+        - name: 'Sin viajes activos'
+          expression: 'last(/simovilab-databus/gtfs.gate)=1 and min(/simovilab-databus/gtfs.s_t,{$SIN_VIAJES.WARN})>=1 and max(/simovilab-databus/active_trips,{$SIN_VIAJES.WARN})=0'
+          recovery_expression: 'last(/simovilab-databus/active_trips)>=1 or last(/simovilab-databus/gtfs.gate)=0 or last(/simovilab-databus/gtfs.s_t)=0'
+    - uuid: 3d8af79aaa514fada9fde6ef80a75528
+      expression: 'max(/simovilab-databus/gtfs.horario_ok,5m)=0'
+      name: 'Capa D: la sonda no tiene el horario'
+      priority: WARNING
+      description: 'gtfs.probe no pudo leer el horario que guarda macdt.window, o tiene más de 600 s. Mientras dure, gtfs.gate y gtfs.s_t valen 0 y no se abren «Sin viajes activos» ni «Déficit de viajes». Revisar el ítem macdt.window (descarga del GTFS) y el archivo /tmp/simovilab-horario.json en el contenedor del agente.'
+      dependencies:
+        - name: 'Capa D: feed GTFS-RT no alcanzable'
+          expression: last(/simovilab-databus/gtfs.fetch_ok)=0
+        - name: 'Capa D: sonda sin datos'
+          expression: 'nodata(/simovilab-databus/gtfs.probe[{$MACDT.STALE_S}],5m)=1'
+    - uuid: 2982be5f6b4044bb8514e2c5c9997e54
+      expression: 'last(/simovilab-databus/gtfs.gate)=1 and min(/simovilab-databus/gtfs.s_t,{$SIN_VIAJES.WARN})>=1 and max(/simovilab-databus/active_trips,{$SIN_VIAJES.WARN})=0'
+      recovery_mode: RECOVERY_EXPRESSION
+      recovery_expression: 'last(/simovilab-databus/active_trips)>=1 or last(/simovilab-databus/gtfs.gate)=0 or last(/simovilab-databus/gtfs.s_t)=0'
       name: 'Sin viajes activos'
       priority: WARNING
       dependencies:
@@ -1444,12 +1530,12 @@ zabbix_export:
         - name: 'Capa D: sonda sin datos'
           expression: 'nodata(/simovilab-databus/gtfs.probe[{$MACDT.STALE_S}],5m)=1'
         - name: 'Sin viajes activos sostenido'
-          expression: 'last(/simovilab-databus/in_service_window)=1 and min(/simovilab-databus/macdt.s_t,10m)>=1 and max(/simovilab-databus/active_trips,10m)=0'
-          recovery_expression: 'last(/simovilab-databus/active_trips)>=1 or last(/simovilab-databus/in_service_window)=0'
+          expression: 'last(/simovilab-databus/gtfs.gate)=1 and min(/simovilab-databus/gtfs.s_t,{$SIN_VIAJES.DISASTER})>=1 and max(/simovilab-databus/active_trips,{$SIN_VIAJES.DISASTER})=0'
+          recovery_expression: 'last(/simovilab-databus/active_trips)>=1 or last(/simovilab-databus/gtfs.gate)=0 or last(/simovilab-databus/gtfs.s_t)=0'
     - uuid: d2e66eb955194ef28b7c8bcf549da2a3
-      expression: 'last(/simovilab-databus/in_service_window)=1 and min(/simovilab-databus/macdt.s_t,10m)>=1 and max(/simovilab-databus/active_trips,10m)=0'
+      expression: 'last(/simovilab-databus/gtfs.gate)=1 and min(/simovilab-databus/gtfs.s_t,{$SIN_VIAJES.DISASTER})>=1 and max(/simovilab-databus/active_trips,{$SIN_VIAJES.DISASTER})=0'
       recovery_mode: RECOVERY_EXPRESSION
-      recovery_expression: 'last(/simovilab-databus/active_trips)>=1 or last(/simovilab-databus/in_service_window)=0'
+      recovery_expression: 'last(/simovilab-databus/active_trips)>=1 or last(/simovilab-databus/gtfs.gate)=0 or last(/simovilab-databus/gtfs.s_t)=0'
       name: 'Sin viajes activos sostenido'
       priority: DISASTER
       dependencies:

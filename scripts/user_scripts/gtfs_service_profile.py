@@ -233,6 +233,33 @@ def _version_texto(lm_epoch):
 
 
 # ---------------------------------------------------------------------------
+# Save the day's schedule so gtfs.probe can evaluate the gate at its own instant
+# ---------------------------------------------------------------------------
+def _guardar_horario(ruta, datos):
+    """Write the schedule atomically: the probe never reads a half-written file.
+
+    Return 1 if saved, 0 if not (the probe then reports horario_ok=0 once the
+    last good file grows older than its --horario-max-edad).
+    """
+    import tempfile
+    tmp = None
+    try:
+        carpeta = os.path.dirname(os.path.abspath(ruta)) or "."
+        fd, tmp = tempfile.mkstemp(prefix=".horario-", dir=carpeta)
+        with os.fdopen(fd, "w") as fh:
+            json.dump(datos, fh)
+        os.replace(tmp, ruta)
+        return 1
+    except Exception:
+        if tmp:
+            try:
+                os.unlink(tmp)
+            except Exception:
+                pass
+        return 0
+
+
+# ---------------------------------------------------------------------------
 # Build the error result using the --now mode's structure
 # ---------------------------------------------------------------------------
 def _now_degradado(error, http_estado):
@@ -278,6 +305,9 @@ def main():
     ap.add_argument("--macros", action="store_true", help="print only Zabbix macros")
     ap.add_argument("--now", action="store_true",
                     help="print current-minute S(t) and operating-window gate (Zabbix Script item)")
+    ap.add_argument("--cache-horario", dest="cache_horario", metavar="PATH",
+                    help="with --now: also save the day's schedule (window, days and trips "
+                         "per minute) to PATH for gtfs.probe. Use it only on macdt.window")
     ap.add_argument("--servicio", help="service_id to use for the macros")
     a = ap.parse_args()
 
@@ -343,6 +373,19 @@ def main():
         dentro = habil and s["ventana"]["inicio_min"] <= m <= s["ventana"]["fin_min"]
         st = s["programado_por_minuto"].get(str(m), 0) if dentro else 0
         vig = s["vigencia"]
+        # -------------------------------------------------------------------
+        # Save the full day's schedule (not the current value) for gtfs.probe
+        # -------------------------------------------------------------------
+        cache_ok = None
+        if a.cache_horario:
+            cache_ok = _guardar_horario(a.cache_horario, {
+                "generado_epoch": int(time.time()),
+                "service_id": sid,
+                "dias": dias_sv,
+                "inicio_min": s["ventana"]["inicio_min"],
+                "fin_min": s["ventana"]["fin_min"],
+                "programado_por_minuto": s["programado_por_minuto"],
+            })
         print(json.dumps({
             "window_ok": 1,
             "fuente_respaldo": respaldo,
@@ -357,6 +400,7 @@ def main():
             "huecos_texto": _huecos_texto(s["huecos_cero"]),
             "gate_ventana": 1 if dentro else 0,
             "s_t": st,
+            "cache_horario_ok": cache_ok,
             "v_trips_max": s["v_trips_max"],
             "hueco_cero_programado": 1 if (dentro and st == 0) else 0,
             "dias_a_fin_vigencia": (

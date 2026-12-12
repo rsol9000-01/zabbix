@@ -286,6 +286,46 @@ def calcular(vp_bytes, tu_bytes, ahora, stale_s=60):
 
 
 # ---------------------------------------------------------------------------
+# Evaluate the service gate and S(t) at the probe's own minute
+# ---------------------------------------------------------------------------
+DOW = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]
+
+
+def _compuerta(ruta, max_edad_s, ahora):
+    """Gate (1 inside the service window, 0 outside) and scheduled trips for this minute.
+
+    Read the day's schedule saved by macdt.window (gtfs_service_profile.py
+    --cache-horario). The file holds the whole day, minute by minute, so its age
+    does not shift the result: the minute is taken from the probe's own clock, the
+    same instant as active_trips. Same rules as gtfs_service_profile.py --now.
+    A missing, unreadable or older-than-max_edad_s file gives horario_ok=0 with
+    gate=0 and s_t=0, so the "no trips" alerts stay silent instead of using an
+    old schedule.
+    """
+    import datetime
+    out = {"horario_ok": 0, "horario_edad_s": None, "gate": 0, "s_t": 0}
+    try:
+        with open(ruta) as fh:
+            h = json.load(fh)
+        edad = round(ahora - h["generado_epoch"], 1)
+        out["horario_edad_s"] = edad
+        if edad > max_edad_s or edad < -60:
+            return out
+        dt = datetime.datetime.fromtimestamp(ahora)
+        m = dt.hour * 60 + dt.minute
+        dentro = DOW[dt.weekday()] in h["dias"] and h["inicio_min"] <= m <= h["fin_min"]
+        out.update({
+            "horario_ok": 1,
+            "gate": 1 if dentro else 0,
+            "s_t": h["programado_por_minuto"].get(str(m), 0) if dentro else 0,
+            "s_t_minuto": "%02d:%02d" % (dt.hour, dt.minute),
+        })
+    except Exception:
+        pass
+    return out
+
+
+# ---------------------------------------------------------------------------
 # Create an HTTP session to reuse the connection across downloads
 # ---------------------------------------------------------------------------
 def _sesion(host_header=None):
@@ -325,6 +365,11 @@ def main():
                     help="do not discard the first request (latencies include connection warm-up)")
     ap.add_argument("--vp-file")
     ap.add_argument("--tu-file")
+    ap.add_argument("--horario", metavar="PATH",
+                    help="schedule saved by macdt.window (gtfs_service_profile.py --cache-horario); "
+                         "adds gate, s_t and horario_ok evaluated at the probe's own minute")
+    ap.add_argument("--horario-max-edad", dest="horario_max_edad", type=float, default=600,
+                    help="seconds after which the saved schedule is too old to use (default 600)")
     a = ap.parse_args()
     try:
         if a.vp_file and a.tu_file:
@@ -351,6 +396,11 @@ def main():
         # Report download failure as an availability metric
         # -------------------------------------------------------------------
         out = {"fetch_ok": 0, "error": str(e)[:200], "ts_sonda": int(time.time())}
+    # -----------------------------------------------------------------------
+    # Add the service gate and S(t) for this same instant
+    # -----------------------------------------------------------------------
+    if a.horario:
+        out.update(_compuerta(a.horario, a.horario_max_edad, time.time()))
     print(json.dumps(out))
     sys.exit(0)
 
