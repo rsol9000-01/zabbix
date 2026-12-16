@@ -11,7 +11,7 @@ Domain layer of databus. It measures whether the realtime transit data that data
 | **File** | [`templates/simovilab-databus.yml`](../templates/simovilab-databus.yml) |
 | **Template** | `simovilab-databus` |
 | **Linked to** | `srv-databus`, through `ROLE_DATABUS_TEMPLATE_*` (autoregistration metadata `docker-autoreg databus`). It also defines `{$DB.SESSION} = databus`, used by `simovilab-database` on the same host. |
-| **Contents** | 49 items, 21 alerts, 17 macros |
+| **Contents** | 51 items, 22 alerts, 18 macros |
 
 ## Requirements
 
@@ -94,6 +94,7 @@ flowchart TD
 | Sin viajes activos sostenido | Disaster | During service hours, with scheduled trips, {$SIN_VIAJES.DISASTER} (10 min) without any trip in the feed. Closes when a trip starts, at a schedule gap or outside service hours. | Capa D: feed GTFS-RT no alcanzable, Capa D: sonda sin datos |
 | Feed GTFS-RT muy atrasado | High | The trip-updates feed is older than {$FEED_AGE_CRIT_S} s in 2 consecutive probe readings (one per minute). | Capa D: feed GTFS-RT no alcanzable, Capa D: sonda sin datos |
 | Capa D: feed GTFS-RT no alcanzable | High | The probe could not download the realtime feed. | — |
+| Disponibilidad del feed bajo el SLO (R6) | High | Over the last 30 days the GTFS-RT feed downloaded fine in less than {$AVAILABILITY_SLO_PCT} % of the service-hour minutes (`availability_pct`). | — |
 | Capa D: sonda sin datos | High | 5 min without data from gtfs.probe. | Server DOWN!!! |
 | GTFS estático por vencer | High | {$MACDT.CAL.DIAS.WARN} days or less of calendar left. | — |
 | Capa D: ventana operativa no derivable | High | The service window could not be derived from the GTFS. | — |
@@ -118,6 +119,7 @@ Override a macro on the host to keep the change after the next import: *Data col
 
 | Macro | Default | What it controls |
 | --- | --- | --- |
+| `{$AVAILABILITY_SLO_PCT}` | `99` | R6: minimum GTFS-RT feed availability during service hours over 30 days. 99 % of 339.1 h a month leaves an error budget of 203.5 min. |
 | `{$CELERY.CONSUMERS.MIN:"celery"}` | `0` | Default Celery queue `celery`: no databus worker reads it. Keeps the `simovilab-celery` alert *no worker listening* closed for this queue only. |
 | `{$DB.SESSION}` | `databus` | Agent 2 session (simovilab-plugins.conf) and PostgreSQL database name used by the simovilab-database template linked to the same host. |
 | `{$MACDT.CAL.DIAS.WARN}` | `7` | Days in advance to warn that the GTFS calendar expires. |
@@ -143,7 +145,7 @@ Override a macro on the host to keep the change after the next import: *Data col
 ## Items
 
 <details>
-<summary>49 items</summary>
+<summary>51 items</summary>
 
 | Name | Key | Type | Units |
 | --- | --- | --- | --- |
@@ -196,6 +198,8 @@ Override a macro on the host to keep the change after the next import: *Data col
 | Horario leído del respaldo de databus | `macdt.window_respaldo` | Dependent | — |
 | Calculo de p | `load_ratio` | Calculated | — |
 | ρ p95 de 1 h (para MACDT) | `load_ratio_1h` | Calculated | — |
+| Minuto de servicio con feed disponible (entrada de R6) | `availability_up` | Dependent | — |
+| Disponibilidad del feed en horario de servicio (availability_pct) | `availability_pct` | Calculated | % |
 
 </details>
 

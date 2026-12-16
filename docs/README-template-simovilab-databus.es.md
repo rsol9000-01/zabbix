@@ -13,7 +13,7 @@ Capa de dominio de databus. Mide si los datos de transporte en tiempo real que p
 | **Archivo** | [`templates/simovilab-databus.yml`](../templates/simovilab-databus.yml) |
 | **Plantilla** | `simovilab-databus` |
 | **Se vincula a** | `srv-databus`, por `ROLE_DATABUS_TEMPLATE_*` (metadata de autoregistro `docker-autoreg databus`). También define `{$DB.SESSION} = databus`, que usa `simovilab-database` en el mismo host. |
-| **Contenido** | 49 ítems, 21 alertas, 17 macros |
+| **Contenido** | 51 ítems, 22 alertas, 18 macros |
 
 ## Requisitos
 
@@ -98,6 +98,7 @@ Los nombres de las alertas son los que muestra Zabbix.
 | Sin viajes activos sostenido | Desastre | En horario de servicio y con viajes programados, {$SIN_VIAJES.DISASTER} (10 min) sin ningún viaje en el feed. Se cierra cuando empieza un viaje, al entrar a un hueco del horario o fuera de horario. | Capa D: feed GTFS-RT no alcanzable, Capa D: sonda sin datos |
 | Feed GTFS-RT muy atrasado | Alta | El feed de predicciones tiene más de {$FEED_AGE_CRIT_S} s en 2 lecturas seguidas de la sonda (una por minuto). | Capa D: feed GTFS-RT no alcanzable, Capa D: sonda sin datos |
 | Capa D: feed GTFS-RT no alcanzable | Alta | La sonda no pudo descargar el feed de tiempo real. | — |
+| Disponibilidad del feed bajo el SLO (R6) | Alta | En los últimos 30 días, el feed GTFS-RT se descargó bien en menos del {$AVAILABILITY_SLO_PCT} % de los minutos del horario de servicio (`availability_pct`). | — |
 | Capa D: sonda sin datos | Alta | 5 min sin datos de gtfs.probe. | Server DOWN!!! |
 | GTFS estático por vencer | Alta | Quedan {$MACDT.CAL.DIAS.WARN} días o menos de calendario. | — |
 | Capa D: ventana operativa no derivable | Alta | No se pudo calcular el horario de servicio desde el GTFS. | — |
@@ -122,6 +123,7 @@ Para que un cambio sobreviva a la siguiente importación, sobrescribir la macro 
 
 | Macro | Valor por defecto | Qué controla |
 | --- | --- | --- |
+| `{$AVAILABILITY_SLO_PCT}` | `99` | R6: disponibilidad mínima del feed GTFS-RT en horario de servicio, ventana de 30 días. 99 % de 339,1 h al mes deja un presupuesto de error de 203,5 min. |
 | `{$CELERY.CONSUMERS.MIN:"celery"}` | `0` | Cola por defecto de Celery `celery`: ningún worker de databus la lee. Mantiene cerrada la alerta *no worker listening* de `simovilab-celery` solo para esa cola. |
 | `{$DB.SESSION}` | `databus` | Sesión del Agent 2 (simovilab-plugins.conf) y nombre de la base PostgreSQL que usa simovilab-database en el mismo host. |
 | `{$MACDT.CAL.DIAS.WARN}` | `7` | Días de anticipación para avisar que vence el calendario del GTFS. |
@@ -147,7 +149,7 @@ Para que un cambio sobreviva a la siguiente importación, sobrescribir la macro 
 ## Ítems
 
 <details>
-<summary>49 ítems</summary>
+<summary>51 ítems</summary>
 
 | Nombre | Clave | Tipo | Unidades |
 | --- | --- | --- | --- |
@@ -200,6 +202,8 @@ Para que un cambio sobreviva a la siguiente importación, sobrescribir la macro 
 | Horario leído del respaldo de databus | `macdt.window_respaldo` | Dependiente | — |
 | Calculo de p | `load_ratio` | Calculado | — |
 | ρ p95 de 1 h (para MACDT) | `load_ratio_1h` | Calculado | — |
+| Minuto de servicio con feed disponible (entrada de R6) | `availability_up` | Dependiente | — |
+| Disponibilidad del feed en horario de servicio (availability_pct) | `availability_pct` | Calculado | % |
 
 </details>
 

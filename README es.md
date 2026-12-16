@@ -629,7 +629,7 @@ Los ítems *Dependiente* no consultan nada: toman un campo del JSON de su ítem 
 </details>
 
 <details>
-<summary><code>simovilab-databus</code> — 49 ítems</summary>
+<summary><code>simovilab-databus</code> — 51 ítems</summary>
 
 | Nombre | Clave | Tipo |
 | --- | --- | --- |
@@ -682,6 +682,8 @@ Los ítems *Dependiente* no consultan nada: toman un campo del JSON de su ítem 
 | Horario leído del respaldo de databus | `macdt.window_respaldo` | Dependiente |
 | Calculo de p | `load_ratio` | Calculado |
 | ρ p95 de 1 h (para MACDT) | `load_ratio_1h` | Calculado |
+| Minuto de servicio con feed disponible (entrada de R6) | `availability_up` | Dependiente |
+| Disponibilidad del feed en horario de servicio (availability_pct) | `availability_pct` | Calculado |
 
 </details>
 
