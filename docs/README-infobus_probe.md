@@ -92,7 +92,7 @@ docker run --rm --network infobus_internal -v "$PWD/scripts/user_scripts":/s:ro 
 
 #### 5. Verify in Zabbix
 
-**Monitoring → Latest data**: host `Infobus-host`, items `infobus.api.*`; host `Zabbix-server`, items `infobus.api.ext.*`. *Tabla API INFOBUS (HTML)* shows the service status and the latencies.
+**Monitoring → Latest data**: host `srv-infobus`, items `infobus.api.*`; host `Zabbix-server`, items `infobus.api.ext.*`. *Tabla API INFOBUS (HTML)* shows the service status and the latencies.
 
 ## Reference
 

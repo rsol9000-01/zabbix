@@ -200,7 +200,7 @@ Copy `.env.example` to `.env`. `.env` is in `.gitignore`: never commit it. In se
 | `POSTGRES_PASSWORD` | *(your own)* | Zabbix database password |
 | `ZBX_METADATA` | `docker-autoreg` | Auto-registration metadata. On the server it has no role |
 | `ZBX_TLSPSKIDENTITY` | `zabbix-databus-psk` | PSK identity. Must be the same on the server and the agents |
-| `MACDT_HOST_DATABUS`, `MACDT_HOST_INFOBUS` | `Databus-host`, `Infobus-host` | Agent host names. Must match each agent's `REMOTE_AGENT_HOSTNAME` |
+| `MACDT_HOST_DATABUS`, `MACDT_HOST_INFOBUS` | `srv-databus`, `srv-infobus` | Agent host names. Must match each agent's `REMOTE_AGENT_HOSTNAME` |
 | `MACDT_INTERVAL`, `MACDT_MAX_AGE` | `60`, `180` | MACDT loop period and maximum accepted data age (s) |
 | `MACDT_CALIB_*` | see `.env.example` | T_base and β calibration. See [MACDT loop and calibration](#macdt-loop-and-calibration) |
 | `LOCAL_TEMPLATE_FILES`, `LOCAL_TEMPLATE_NAMES` | see `.env.example` | Templates for the local host (srv-gestion) |
@@ -274,9 +274,9 @@ If the frontend does not open:
 
 `macdt-loop` runs `scripts/user_scripts/macdt_loop.py` as a continuous loop, with no arguments and no cron. Every `MACDT_INTERVAL` seconds:
 
-1. Reads ρ, GPS coverage and the operating window from Databus-host, and N(t) from Infobus-host, all through the Zabbix API.
+1. Reads ρ, GPS coverage and the operating window from srv-databus, and N(t) from srv-infobus, all through the Zabbix API.
 2. Computes `T_warn = clamp(T_base(t) + F_crit × (δ + β·ρ·T_base(t)), T_floor, T_RNF)`, with `T_base(t) = b + m·N(t)`, the normal p95 for that load of arrivals. The margin above normal is δ (fixed) plus `β·ρ·T_base(t)` (active buses). F_crit only shrinks that margin, so a GPS outage never puts the threshold below normal latency.
-3. Writes the result to the `{$LATENCY_WARN_MS}` host macro on Infobus-host.
+3. Writes the result to the `{$LATENCY_WARN_MS}` host macro on srv-infobus.
 4. Sends its status through trappers (`macdt.status`, `macdt.t_warn` and `macdt.t_base`).
 
 Until a calibration runs, `m = 0` and `δ = 0`, so T_base equals `{$LATENCY_BASE_B_MS}` (130 ms). On a day without service next-trips answers 204, so there is no N(t) and T_base takes the seed `{$LATENCY_BASE_MS}` (175 ms): it is the idle threshold. The alert *Latencia de día sin servicio sobre el umbral de MACDT (204)* compares the last-hour p95 of the 204 responses against it. Calibration fits the regression `latency = b + m·N + c·V` on the last `MACDT_CALIB_WINDOW_D` days of data and writes b, m, δ and β as host macros.
@@ -384,7 +384,7 @@ In agent mode only the first block of `.env` needs to be filled in. Leave the re
 | Variable | srv-databus | srv-infobus | What it is |
 | --- | --- | --- | --- |
 | `AGENT_FQDN` | `databus.siua.ac.cr` | `infobus.example.com` | DNS name of the agent host |
-| `REMOTE_AGENT_HOSTNAME` | `Databus-host` | `Infobus-host` | Host name in Zabbix. Must match the server's `MACDT_HOST_DATABUS` or `MACDT_HOST_INFOBUS` |
+| `REMOTE_AGENT_HOSTNAME` | `srv-databus` | `srv-infobus` | Host name in Zabbix. Must match the server's `MACDT_HOST_DATABUS` or `MACDT_HOST_INFOBUS` |
 | `AGENT_DOCKER_NETWORK` | `databus_internal` | `infobus_internal` | Application Docker network the agent joins |
 | `AGENT_PGPASSWORD` | *(your own)* | *(your own)* | PostgreSQL password for `psql` inside the agent. Only the `pgsql.bloat.detail` item uses it, currently commented out in `zabbix_agent2.conf` |
 | `SERVER_FQDN` | `srv-gestion.siua.ac.cr` | `srv-gestion.siua.ac.cr` | Name or IP of the server that runs `zabbix-server-pgsql` |
@@ -588,9 +588,9 @@ Keep the seed outside the repository. Never publish the seed or the PSK. The `ps
 
 | Template | Applied to | Items |
 | --- | --- | --- |
-| `simovilab servidor y sistema operativo` | all 3 hosts (Zabbix-server, Databus-host, Infobus-host) | 17 + 1 discovery rule with 6 prototypes per container |
-| `simovilab-databus` | Databus-host (srv-databus) | 38 |
-| `simovilab-infobus` | Infobus-host (srv-infobus) | 31 |
+| `simovilab servidor y sistema operativo` | all 3 hosts (Zabbix-server, srv-databus, srv-infobus) | 17 + 1 discovery rule with 6 prototypes per container |
+| `simovilab-databus` | srv-databus | 38 |
+| `simovilab-infobus` | srv-infobus | 31 |
 | `simovilab-infobus-ext` | Zabbix-server (srv-gestion) | 19 |
 | `simovilab-database` | srv-databus and srv-infobus | 40 |
 | `simovilab-celery` | srv-databus and srv-infobus | 10 + 2 discovery rules with 3 prototypes per queue |

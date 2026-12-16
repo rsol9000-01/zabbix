@@ -507,14 +507,14 @@ item_id_by_key() {
 echo -e "📊 Preparando el dashboard global: ${ORANGE}${DASHBOARD_NAME}${NC}"
 
 DASH_LOCAL_ID=$(host_id_by_name "$LOCAL_HOST_NAME")
-DASH_DB_ID=$(host_id_by_name "${MACDT_HOST_DATABUS:-Databus-host}")
-DASH_IB_ID=$(host_id_by_name "${MACDT_HOST_INFOBUS:-Infobus-host}")
+DASH_DB_ID=$(host_id_by_name "${MACDT_HOST_DATABUS:-srv-databus}")
+DASH_IB_ID=$(host_id_by_name "${MACDT_HOST_INFOBUS:-srv-infobus}")
 DASH_DB_PING=$(item_id_by_key "$DASH_DB_ID" 'icmpping[,3]')
 DASH_IB_PING=$(item_id_by_key "$DASH_IB_ID" 'icmpping[,3]')
 
 [ -z "$DASH_LOCAL_ID" ] && echo "   - ⚠️  No se encontró el host '$LOCAL_HOST_NAME'; se omite su panel"
-[ -z "$DASH_DB_ID" ]    && echo "   - ⚠️  El host '${MACDT_HOST_DATABUS:-Databus-host}' aún no se registra; se omiten sus paneles"
-[ -z "$DASH_IB_ID" ]    && echo "   - ⚠️  El host '${MACDT_HOST_INFOBUS:-Infobus-host}' aún no se registra; se omiten sus paneles"
+[ -z "$DASH_DB_ID" ]    && echo "   - ⚠️  El host '${MACDT_HOST_DATABUS:-srv-databus}' aún no se registra; se omiten sus paneles"
+[ -z "$DASH_IB_ID" ]    && echo "   - ⚠️  El host '${MACDT_HOST_INFOBUS:-srv-infobus}' aún no se registra; se omiten sus paneles"
 
 # ---------------------------------------------------------------------------
 # Armar los widgets. Cuadrícula de 72 columnas de ancho.

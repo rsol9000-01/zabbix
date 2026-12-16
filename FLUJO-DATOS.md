@@ -35,7 +35,7 @@ Los 12 servicios de `compose.prod.yml` están en las redes `internal` y `traefik
 
 ## Nivel 2C — srv-gestion · cadena MACDT
 
-Cinco sondas maestras, con una ejecución por intervalo cada una, alimentan por dependencia 61 ítems. El servidor calcula ρ, N(t) y el p95 de L_api. `macdt-loop` los lee por API y escribe el umbral de advertencia como macro de host en Infobus-host.
+Cinco sondas maestras, con una ejecución por intervalo cada una, alimentan por dependencia 61 ítems. El servidor calcula ρ, N(t) y el p95 de L_api. `macdt-loop` los lee por API y escribe el umbral de advertencia como macro de host en srv-infobus.
 
 <img width="100%" alt="Nivel 2C: cadena de ítems hasta la macro del umbral" src="./diagramas/flujo-n2c-macdt.svg" />
 

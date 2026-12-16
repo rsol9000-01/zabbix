@@ -91,7 +91,7 @@ With no vehicles in the feed, the percentages are `null`: the template discards 
 
 #### 5. Verify in Zabbix
 
-**Monitoring → Latest data**, host `Databus-host`, items `gtfs.*`. The *Tabla de vehículos del feed (HTML)* item shows the per-vehicle table.
+**Monitoring → Latest data**, host `srv-databus`, items `gtfs.*`. The *Tabla de vehículos del feed (HTML)* item shows the per-vehicle table.
 
 ## Reference
 

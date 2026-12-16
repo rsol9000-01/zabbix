@@ -88,7 +88,7 @@ docker run --rm --network databus_internal -v "$PWD/scripts/user_scripts":/s:ro 
 
 #### 5. Verify in Zabbix
 
-**Monitoring → Latest data**, host `Databus-host`: items `macdt.*` and `databus.static.*`. *Horario de servicio (texto)* shows the window, for example `Mon-Fri from 6:10 a.m. to 9:58 p.m.`.
+**Monitoring → Latest data**, host `srv-databus`: items `macdt.*` and `databus.static.*`. *Horario de servicio (texto)* shows the window, for example `Mon-Fri from 6:10 a.m. to 9:58 p.m.`.
 
 ## Reference
 

@@ -44,8 +44,8 @@ CR = dt.timezone(dt.timedelta(hours=-6))
 API_URL = os.environ.get("ZBX_API_URL", "http://zabbix-dashboard:8080/api_jsonrpc.php")
 API_USER = os.environ.get("ZBX_API_USER", "")
 API_PASS = os.environ.get("ZBX_API_PASS", "")
-HOST_DATABUS = os.environ.get("MACDT_HOST_DATABUS", "Databus-host")
-HOST_INFOBUS = os.environ.get("MACDT_HOST_INFOBUS", "Infobus-host")
+HOST_DATABUS = os.environ.get("MACDT_HOST_DATABUS", "srv-databus")
+HOST_INFOBUS = os.environ.get("MACDT_HOST_INFOBUS", "srv-infobus")
 HISTORY_FILE = os.path.join(os.environ.get("MACDT_STATE_DIR", "/var/lib/macdt"), "history.jsonl")
 
 ITEMS = {

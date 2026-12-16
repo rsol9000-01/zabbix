@@ -4,14 +4,14 @@
 ![Static Badge](https://img.shields.io/badge/runs_in-macdt--loop-white?logo=docker)
 ![Static Badge](https://img.shields.io/badge/API-Zabbix_JSON--RPC-white?logo=zabbix)
 
-Executor of the MACDT loop (F5). Every minute it reads the transit load from databus and N(t) from infobus through the Zabbix API, computes the infobus latency warning threshold, and writes it as the `{$LATENCY_WARN_MS}` host macro on Infobus-host. It also calibrates the T_base(t) line from the probe's own data. It follows the MAPE-K model:
+Executor of the MACDT loop (F5). Every minute it reads the transit load from databus and N(t) from infobus through the Zabbix API, computes the infobus latency warning threshold, and writes it as the `{$LATENCY_WARN_MS}` host macro on srv-infobus. It also calibrates the T_base(t) line from the probe's own data. It follows the MAPE-K model:
 
 | Phase | What the loop does |
 | --- | --- |
 | **Monitor** | Reads ρ, V_gps and the service window gate from databus, and N(t) from infobus |
 | **Analyze** | Decides whether to tighten the threshold because of degraded GPS coverage |
 | **Plan** | Computes `T_warn = clamp(T_base(t) + F × (δ + β·ρ·T_base(t)), T_floor, T_RNF)`, with `T_base(t) = b + m·N(t)`, the normal p95 for that load of arrivals. F only shrinks the margin `δ + β·ρ·T_base(t)` |
-| **Execute** | Writes `{$LATENCY_WARN_MS}` as a host macro on Infobus-host |
+| **Execute** | Writes `{$LATENCY_WARN_MS}` as a host macro on srv-infobus |
 | **Knowledge** | Records each cycle in `history.jsonl` |
 
 ## Overview
@@ -22,14 +22,14 @@ Executor of the MACDT loop (F5). Every minute it reads the transit load from dat
 | **Runs on** | The `macdt-loop` container on the server (srv-gestion), image `simovilab/macdt-loop:1.0` ([`agent2/Dockerfile_local`](../agent2/Dockerfile_local)) |
 | **Run by** | The container entrypoint, as a continuous loop, after `zabbix-init` ends successfully |
 | **Talks to** | Zabbix JSON-RPC API (`ZBX_API_URL`) |
-| **Writes** | Host macros on Infobus-host, trapper items, files in `/var/lib/macdt` (volume `macdt_state`) |
+| **Writes** | Host macros on srv-infobus, trapper items, files in `/var/lib/macdt` (volume `macdt_state`) |
 | **Dependencies** | `requests` |
 
 ```mermaid
 flowchart LR
   subgraph ZBX["Zabbix (API)"]
-    DB["Databus-host<br/>load_ratio_1h (ρ) · gps_coverage_pct<br/>in_service_window · active_trips · max_concurrent_trips"]
-    IB["Infobus-host<br/>infobus.api.llegadas_p95_1h (N)"]
+    DB["srv-databus<br/>load_ratio_1h (ρ) · gps_coverage_pct<br/>in_service_window · active_trips · max_concurrent_trips"]
+    IB["srv-infobus<br/>infobus.api.llegadas_p95_1h (N)"]
     MAC["Template and host macros<br/>T_BASE · B · M · DELTA · BETA · F_CRIT…"]
     OUT["{$LATENCY_WARN_MS}<br/>host macro"]
     TR["Trappers<br/>macdt.status · t_warn · t_base · t_warn.eq"]
@@ -67,7 +67,7 @@ docker exec macdt-loop python3 /macdt_loop.py --calibrate --force     # apply ev
 #### 1. Prerequisites
 
 - `zabbix-init` finished successfully: the `macdt-loop` service waits for it.
-- Databus-host and Infobus-host registered, with the `simovilab-databus` and `simovilab-infobus` templates.
+- srv-databus and srv-infobus registered, with the `simovilab-databus` and `simovilab-infobus` templates.
 - `API_WEB_USER` and `API_WEB_PASS` in `.env`: the loop logs in with them.
 
 #### 2. Review the variables
@@ -78,7 +78,7 @@ docker exec macdt-loop python3 /macdt_loop.py --calibrate --force     # apply ev
 | --- | --- | --- |
 | `ZBX_API_URL` | `http://zabbix-dashboard:8080/api_jsonrpc.php` | API address (from `API_URL`) |
 | `ZBX_API_USER`, `ZBX_API_PASS` | *(required)* | API user (from `API_WEB_USER` and `API_WEB_PASS`) |
-| `MACDT_HOST_DATABUS`, `MACDT_HOST_INFOBUS` | `Databus-host`, `Infobus-host` | Host names in Zabbix |
+| `MACDT_HOST_DATABUS`, `MACDT_HOST_INFOBUS` | `srv-databus`, `srv-infobus` | Host names in Zabbix |
 | `MACDT_TPL_DATABUS`, `MACDT_TPL_INFOBUS` | `simovilab-databus`, `simovilab-infobus` | Templates with the calculation macros |
 | `MACDT_INTERVAL` | `60` | Seconds between cycles |
 | `MACDT_MAX_AGE` | `180` | Maximum accepted data age (s) |
@@ -106,14 +106,14 @@ docker compose restart macdt-loop
 
 #### 3. What one cycle does
 
-1. Reads the last value and time of `load_ratio_1h`, `gps_coverage_pct`, `in_service_window`, `active_trips`, `max_concurrent_trips` and `gtfs.fetch_ok` from Databus-host.
-2. Reads the calculation macros from both templates. Host macros on Infobus-host override them.
+1. Reads the last value and time of `load_ratio_1h`, `gps_coverage_pct`, `in_service_window`, `active_trips`, `max_concurrent_trips` and `gtfs.fetch_ok` from srv-databus.
+2. Reads the calculation macros from both templates. Host macros on srv-infobus override them.
 3. If ρ is missing or older than `MACDT_MAX_AGE`, marks the cycle as **degraded**: keeps the current threshold, sends `macdt.status = 0` and ends.
 4. If the service window is closed or V_gps is older than `MACDT_MAX_AGE`, ignores V_gps and resets the hysteresis.
 5. Computes the GPS factor F (see [GPS factor](#gps-factor)).
 6. Reads N(t) (`infobus.api.llegadas_p95_1h`). If it is missing or stale, uses `{$LATENCY_BASE_MS}` as T_base and δ = 0; otherwise `T_base = b + m·N` and δ = `{$LATENCY_BASE_DELTA_MS}`.
 7. Computes T_warn and clamps it between `{$LATENCY_MIN_MS}` and `{$LATENCY_SLO_MS}`.
-8. Writes `{$LATENCY_WARN_MS}` on Infobus-host (create, update or no change), saves the hysteresis state and sends the trappers.
+8. Writes `{$LATENCY_WARN_MS}` on srv-infobus (create, update or no change), saves the hysteresis state and sends the trappers.
 9. Appends the cycle to `history.jsonl` and prints one log line.
 
 With `MACDT_CALIB_MODE=daily`, before the first cycle at or after `MACDT_CALIB_HOUR` each day, the loop runs a calibration.
@@ -144,7 +144,7 @@ It applies the result only if it passes every guard:
 | Fit | R² ≥ `MACDT_CALIB_MIN_R2` and m > 0 | Rejected (`macdt.calib = 0`) |
 | Drift | The new line (at low and high N of the window) and β change no more than `MACDT_CALIB_MAX_DRIFT` from the current ones. Checked only when a previous calibration (m > 0) exists | Held (`macdt.calib = 2`), unless `--force` |
 
-When applied (`macdt.calib = 1`), it writes `{$LATENCY_BASE_M_MS}`, `{$LATENCY_BASE_B_MS}`, `{$LATENCY_BASE_DELTA_MS}` and, if measured, `{$BETA}` as host macros on Infobus-host. A held calibration fires the alert *MACDT: la latencia de infobus cambió más de lo permitido*; a person reviews it and applies it with `--calibrate --force` if it is the new normal.
+When applied (`macdt.calib = 1`), it writes `{$LATENCY_BASE_M_MS}`, `{$LATENCY_BASE_B_MS}`, `{$LATENCY_BASE_DELTA_MS}` and, if measured, `{$BETA}` as host macros on srv-infobus. A held calibration fires the alert *MACDT: la latencia de infobus cambió más de lo permitido*; a person reviews it and applies it with `--calibrate --force` if it is the new normal.
 
 Until the first calibration, `m = 0` and `δ = 0`, so T_base equals `{$LATENCY_BASE_B_MS}` (130 ms).
 
@@ -157,7 +157,7 @@ docker logs --tail 5 macdt-loop
 docker exec macdt-loop tail -n 3 /var/lib/macdt/history.jsonl
 ```
 
-In the frontend: **Data collection → Hosts → Infobus-host → Macros** shows `{$LATENCY_WARN_MS}` as a host macro. **Monitoring → Latest data** shows `macdt.status = 1` and the current `macdt.t_warn`.
+In the frontend: **Data collection → Hosts → srv-infobus → Macros** shows `{$LATENCY_WARN_MS}` as a host macro. **Monitoring → Latest data** shows `macdt.status = 1` and the current `macdt.t_warn`.
 
 #### Common operations
 
@@ -183,7 +183,7 @@ docker compose restart macdt-loop                                    # after cha
 
 ### Values sent to Zabbix
 
-All are trapper items on Infobus-host, sent with `history.push` through the API.
+All are trapper items on srv-infobus, sent with `history.push` through the API.
 
 | Item | When | Value |
 | --- | --- | --- |
@@ -242,7 +242,7 @@ They live in the `macdt_state` volume and survive restarts.
 ## Security notes
 
 - **API user:** the loop uses the administrator in `API_WEB_USER`. Its password lives only in `.env`.
-- **Writes:** the loop changes only host macros on Infobus-host and its trapper items. It never changes templates or `{$LATENCY_CRIT_MS}`.
+- **Writes:** the loop changes only host macros on srv-infobus and its trapper items. It never changes templates or `{$LATENCY_CRIT_MS}`.
 
 ## Documentation
 

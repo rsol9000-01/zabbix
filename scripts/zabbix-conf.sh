@@ -504,14 +504,14 @@ item_id_by_key() {
 echo -e "📊 Preparing global dashboard: ${ORANGE}${DASHBOARD_NAME}${NC}"
 
 DASH_LOCAL_ID=$(host_id_by_name "$LOCAL_HOST_NAME")
-DASH_DB_ID=$(host_id_by_name "${MACDT_HOST_DATABUS:-Databus-host}")
-DASH_IB_ID=$(host_id_by_name "${MACDT_HOST_INFOBUS:-Infobus-host}")
+DASH_DB_ID=$(host_id_by_name "${MACDT_HOST_DATABUS:-srv-databus}")
+DASH_IB_ID=$(host_id_by_name "${MACDT_HOST_INFOBUS:-srv-infobus}")
 DASH_DB_PING=$(item_id_by_key "$DASH_DB_ID" 'icmpping[,3]')
 DASH_IB_PING=$(item_id_by_key "$DASH_IB_ID" 'icmpping[,3]')
 
 [ -z "$DASH_LOCAL_ID" ] && echo "   - ⚠️  Host '$LOCAL_HOST_NAME' not found; its panel is skipped"
-[ -z "$DASH_DB_ID" ]    && echo "   - ⚠️  Host '${MACDT_HOST_DATABUS:-Databus-host}' not registered yet; its panels are skipped"
-[ -z "$DASH_IB_ID" ]    && echo "   - ⚠️  Host '${MACDT_HOST_INFOBUS:-Infobus-host}' not registered yet; its panels are skipped"
+[ -z "$DASH_DB_ID" ]    && echo "   - ⚠️  Host '${MACDT_HOST_DATABUS:-srv-databus}' not registered yet; its panels are skipped"
+[ -z "$DASH_IB_ID" ]    && echo "   - ⚠️  Host '${MACDT_HOST_INFOBUS:-srv-infobus}' not registered yet; its panels are skipped"
 
 # ---------------------------------------------------------------------------
 # Build the widgets. Grid: 72 columns wide.
