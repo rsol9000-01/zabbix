@@ -682,7 +682,7 @@ Keep the seed outside the repository. Never publish the seed or the PSK. The `ps
 | Horario leído del respaldo de databus | `macdt.window_respaldo` | Dependent |
 | Calculo de p | `load_ratio` | Calculated |
 | ρ p95 de 1 h (para MACDT) | `load_ratio_1h` | Calculated |
-| Minuto de servicio con feed disponible (entrada de R6) | `availability_up` | Dependent |
+| Feed disponible en el minuto de servicio (entrada de R6) | `availability_up` | Dependent |
 | Disponibilidad del feed en horario de servicio (availability_pct) | `availability_pct` | Calculated |
 
 </details>
